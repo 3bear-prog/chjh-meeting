@@ -85,8 +85,30 @@
   </div>
 
   <script>
-    // ★ 請貼上你的 Google Apps Script 網頁應用程式部署網址（結尾為 /exec）
+    // ★ 你的 Google Apps Script 網頁應用程式部署網址（結尾為 /exec）
     const API_URL = "https://script.google.com/macros/s/AKfycbyv4aAMD5e1xUpMkvMn4iO0MejiIKFQZxhhAMXqlZp5SlNsiPYdd6yNzS0XxcO63znrGg/exec";
+
+    // ★ 無視 CORS 限制的 JSONP 讀取工具
+    function gasGet(action, params = {}) {
+      return new Promise((resolve, reject) => {
+        const cbName = 'gas_cb_' + Date.now() + '_' + Math.floor(Math.random() * 10000);
+        const qs = new URLSearchParams({ action, callback: cbName, ...params }).toString();
+        const script = document.createElement('script');
+        script.src = `${API_URL}?${qs}`;
+
+        window[cbName] = (data) => {
+          delete window[cbName];
+          script.remove();
+          resolve(data);
+        };
+        script.onerror = () => {
+          delete window[cbName];
+          script.remove();
+          reject(new Error('JSONP 載入失敗'));
+        };
+        document.body.appendChild(script);
+      });
+    }
 
     function showMsg(text, isError = false) {
       const el = document.getElementById('msg');
@@ -105,8 +127,7 @@
       box.innerHTML = '<div style="color:#666; font-size:13px;">查詢中...</div>';
 
       try {
-        const res = await fetch(`${API_URL}?action=adminSearchVoteCode&keyword=${encodeURIComponent(keyword)}`);
-        const json = await res.json();
+        const json = await gasGet('adminSearchVoteCode', { keyword });
         const list = json.ok ? (json.data || []) : [];
 
         if (list.length === 0) {
@@ -134,14 +155,14 @@
 
     async function loadAdminData() {
       try {
-        const res = await fetch(`${API_URL}?action=getAdminData`);
-        const json = await res.json();
+        const json = await gasGet('getAdminData');
         if (!json.ok) return;
         const data = json.data || {};
         document.getElementById('currentMeetingLabel').innerText = data.currentMeeting || '未設定';
         renderProposals(data.proposals || []);
       } catch (err) {
         console.error('載入管理資料失敗:', err);
+        document.getElementById('currentMeetingLabel').innerText = '載入失敗';
       }
     }
 
