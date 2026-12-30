@@ -148,7 +148,7 @@
         <button class="btn btn-print" onclick="window.print()">列印簽到表</button>
       </div>
       <div class="filter-chips" id="chipContainer">
-        <button class="chip active" onclick="setTitleFilter('ALL', this)">全部職務</button>
+        <button class="chip active" onclick="setDeptFilter('ALL', this)">全部處室</button>
         <button class="chip chip-status" id="unsignedChip" onclick="toggleUnsigned(this)">只看未簽到</button>
       </div>
     </div>
@@ -201,7 +201,7 @@
 </div>
 
 <script>
-  // ★ 請貼上你的 Google Apps Script 網頁應用程式部署網址（結尾為 /exec）
+  // ★ 你的 Google Apps Script 網頁應用程式部署網址（結尾為 /exec）
   const API_URL = "https://script.google.com/macros/s/AKfycbyv4aAMD5e1xUpMkvMn4iO0MejiIKFQZxhhAMXqlZp5SlNsiPYdd6yNzS0XxcO63znrGg/exec";
 
   // 從網址參數讀取 token（例如 ?token=ABC123）
@@ -209,10 +209,32 @@
   const CURRENT_TOKEN = urlParams.get('token') || '';
 
   let allData = [];
-  let selectedTitle = 'ALL';
+  let selectedDept = 'ALL';
   let onlyUnsigned = false;
   let currentRowNum = null;
   let canvas, ctx, drawing = false, hasDrawn = false;
+
+  // ★ 無視 CORS 限制的 JSONP 讀取工具
+  function gasGet(action, params = {}) {
+    return new Promise((resolve, reject) => {
+      const cbName = 'gas_cb_' + Date.now() + '_' + Math.floor(Math.random() * 10000);
+      const qs = new URLSearchParams({ action, callback: cbName, ...params }).toString();
+      const script = document.createElement('script');
+      script.src = `${API_URL}?${qs}`;
+
+      window[cbName] = (data) => {
+        delete window[cbName];
+        script.remove();
+        resolve(data);
+      };
+      script.onerror = () => {
+        delete window[cbName];
+        script.remove();
+        reject(new Error('JSONP 載入失敗'));
+      };
+      document.body.appendChild(script);
+    });
+  }
 
   // 取得或建立這支手機的第一方永久 Token（在 GitHub Pages 網域下非常穩定）
   function getDeviceToken() {
@@ -254,8 +276,7 @@
     }
 
     try {
-      const res = await fetch(`${API_URL}?action=validateToken&token=${encodeURIComponent(CURRENT_TOKEN)}`);
-      const json = await res.json();
+      const json = await gasGet('validateToken', { token: CURRENT_TOKEN });
 
       loadingBox.style.display = 'none';
       if (json.ok && json.isValid) {
@@ -274,11 +295,10 @@
 
   async function loadRoster() {
     try {
-      const res = await fetch(`${API_URL}?action=getRoster`);
-      const json = await res.json();
+      const json = await gasGet('getRoster');
       if (json.ok) {
         allData = json.data || [];
-        buildTitleChips();
+        buildDeptChips();
         updateStats();
         renderTable();
       }
@@ -293,24 +313,25 @@
     document.getElementById('statsText').innerText = `已簽到：${signed} / ${total} 人（未簽到：${total - signed} 人）`;
   }
 
-  function buildTitleChips() {
+  // ★ 改成依「處室 (item.dept)」產生快速篩選標籤
+  function buildDeptChips() {
     const container = document.getElementById('chipContainer');
-    const titles = [...new Set(allData.map(item => item.title).filter(Boolean))];
+    const depts = [...new Set(allData.map(item => String(item.dept || '').trim()).filter(Boolean))];
     container.innerHTML = `
-      <button class="chip ${selectedTitle === 'ALL' ? 'active' : ''}" onclick="setTitleFilter('ALL', this)">全部職務</button>
+      <button class="chip ${selectedDept === 'ALL' ? 'active' : ''}" onclick="setDeptFilter('ALL', this)">全部處室</button>
       <button class="chip chip-status ${onlyUnsigned ? 'active' : ''}" id="unsignedChip" onclick="toggleUnsigned(this)">只看未簽到</button>
     `;
-    titles.forEach(title => {
+    depts.forEach(dept => {
       const btn = document.createElement('button');
-      btn.className = `chip ${selectedTitle === title ? 'active' : ''}`;
-      btn.innerText = title;
-      btn.onclick = function() { setTitleFilter(title, this); };
+      btn.className = `chip ${selectedDept === dept ? 'active' : ''}`;
+      btn.innerText = dept;
+      btn.onclick = function() { setDeptFilter(dept, this); };
       container.appendChild(btn);
     });
   }
 
-  function setTitleFilter(title, btnEl) {
-    selectedTitle = title;
+  function setDeptFilter(dept, btnEl) {
+    selectedDept = dept;
     document.querySelectorAll('#chipContainer .chip:not(.chip-status)').forEach(c => c.classList.remove('active'));
     btnEl.classList.add('active');
     renderTable();
@@ -332,7 +353,7 @@
     tbody.innerHTML = '';
 
     const filtered = allData.filter(item => {
-      if (selectedTitle !== 'ALL' && item.title !== selectedTitle) return false;
+      if (selectedDept !== 'ALL' && String(item.dept || '').trim() !== selectedDept) return false;
       if (onlyUnsigned && item.signature) return false;
       if (q) {
         const text = `${item.id} ${item.dept} ${item.title} ${item.name}`.toLowerCase();
