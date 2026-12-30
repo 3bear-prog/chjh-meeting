@@ -67,15 +67,18 @@
       border-color: #16a34a;
     }
     
-    /* ★ 篩選標籤列：改為自動換行，不用左右滑 */
+    /* ★ 篩選標籤列：改為整齊的等寬格線排版 */
     .filter-chips {
-      display: flex;
-      flex-wrap: wrap;
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
       gap: 6px;
-      align-items: center;
+      align-items: stretch;
     }
     .chip {
-      padding: 6px 11px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 6px 6px;
       border-radius: 6px;
       background: #f1f5f9;
       color: #334155;
@@ -83,10 +86,13 @@
       border: 1px solid #cbd5e1;
       cursor: pointer;
       white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
       font-weight: 500;
+      min-width: 0;
     }
     .chip.active { background: #1a5276; color: #fff; border-color: #1a5276; font-weight: bold; }
-    .chip-count { font-size: 11px; opacity: 0.85; margin-left: 3px; }
+    .chip-count { font-size: 11px; opacity: 0.85; margin-left: 3px; flex-shrink: 0; }
 
     /* 桌面版扁平表格 */
     .table-wrap { padding: 10px 12px 14px; }
@@ -130,8 +136,19 @@
       .btn-print { display: none; }
       .status-tabs { gap: 4px; margin-bottom: 6px; padding-bottom: 5px; }
       .status-tab { padding: 6px 4px; font-size: 12.5px; border-radius: 6px; }
-      .filter-chips { gap: 5px; }
-      .chip { padding: 5px 9px; font-size: 12px; }
+
+      /* ★ 手機版：固定 4 欄等寬整齊對齊 */
+      .filter-chips {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 4px;
+      }
+      .chip {
+        padding: 6px 2px;
+        font-size: 12px;
+        border-radius: 5px;
+      }
+      .chip-count { font-size: 10px; margin-left: 2px; }
+
       .table-wrap { padding: 4px; width: 100%; overflow: hidden; }
       
       table, thead, tbody { width: 100%; display: block; margin: 0; }
