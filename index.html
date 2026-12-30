@@ -23,12 +23,28 @@
     .btn-vote { background: #27ae60; color: #fff; }
     .btn-print { background: #34495e; color: #fff; }
     
-    /* 篩選標籤列 */
-    .filter-chips { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px; -webkit-overflow-scrolling: touch; }
-    .filter-chips::-webkit-scrollbar { display: none; }
-    .chip { padding: 5px 10px; border-radius: 999px; background: #f1f5f9; color: #475569; font-size: 12.5px; border: 1px solid #e2e8f0; cursor: pointer; white-space: nowrap; font-weight: 500; }
-    .chip.active { background: #2980b9; color: #fff; border-color: #2980b9; font-weight: bold; }
-    .chip-status.active { background: #e67e22; color: #fff; border-color: #e67e22; }
+    /* ★ 篩選標籤列：改為自動換行，不用左右滑 */
+    .filter-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      align-items: center;
+    }
+    .chip {
+      padding: 6px 11px;
+      border-radius: 6px;
+      background: #f1f5f9;
+      color: #334155;
+      font-size: 13px;
+      border: 1px solid #cbd5e1;
+      cursor: pointer;
+      white-space: nowrap;
+      font-weight: 500;
+    }
+    .chip.active { background: #1a5276; color: #fff; border-color: #1a5276; font-weight: bold; }
+    .chip-status { background: #fff7ed; color: #c2410c; border-color: #fdba74; }
+    .chip-status.active { background: #ea580c; color: #fff; border-color: #ea580c; }
+    .chip-count { font-size: 11px; opacity: 0.85; margin-left: 3px; }
 
     /* 桌面版扁平表格 */
     .table-wrap { padding: 10px 12px 14px; }
@@ -64,12 +80,12 @@
       .header h2 { font-size: 14.5px; }
       .stats { font-size: 11px; margin-top: 2px; }
       .sticky-controls { padding: 6px 6px; }
-      .search-row { margin-bottom: 5px; gap: 4px; }
+      .search-row { margin-bottom: 6px; gap: 4px; }
       .search-box { padding: 5px 8px; font-size: 13.5px; min-width: 0; }
       .btn { padding: 5px 8px; font-size: 11.5px; }
       .btn-print { display: none; }
-      .filter-chips { gap: 4px; }
-      .chip { padding: 3px 8px; font-size: 11.5px; }
+      .filter-chips { gap: 5px; }
+      .chip { padding: 5px 9px; font-size: 12px; }
       .table-wrap { padding: 4px; width: 100%; overflow: hidden; }
       
       table, thead, tbody { width: 100%; display: block; margin: 0; }
@@ -199,7 +215,7 @@
         <button class="btn btn-print" onclick="window.print()">列印簽到表</button>
       </div>
       <div class="filter-chips" id="chipContainer">
-        <button class="chip active" onclick="setDeptFilter('ALL', this)">全部處室</button>
+        <button class="chip active" onclick="setDeptFilter('ALL', this)">全部</button>
         <button class="chip chip-status" id="unsignedChip" onclick="toggleUnsigned(this)">只看未簽到</button>
       </div>
     </div>
@@ -368,17 +384,26 @@
     document.getElementById('statsText').innerText = `已簽到：${signed} / ${total} 人（未簽到：${total - signed} 人）`;
   }
 
+  // ★ 顯示所有處室並附上即時未簽到人數
   function buildDeptChips() {
     const container = document.getElementById('chipContainer');
     const depts = [...new Set(allData.map(item => String(item.dept || '').trim()).filter(Boolean))];
+    const unsignedTotal = allData.filter(d => !d.signature).length;
+
     container.innerHTML = `
-      <button class="chip ${selectedDept === 'ALL' ? 'active' : ''}" onclick="setDeptFilter('ALL', this)">全部處室</button>
-      <button class="chip chip-status ${onlyUnsigned ? 'active' : ''}" id="unsignedChip" onclick="toggleUnsigned(this)">只看未簽到</button>
+      <button class="chip ${selectedDept === 'ALL' ? 'active' : ''}" onclick="setDeptFilter('ALL', this)">
+        全部<span class="chip-count">(${allData.length})</span>
+      </button>
+      <button class="chip chip-status ${onlyUnsigned ? 'active' : ''}" id="unsignedChip" onclick="toggleUnsigned(this)">
+        只看未簽到<span class="chip-count">(${unsignedTotal})</span>
+      </button>
     `;
+
     depts.forEach(dept => {
+      const deptUnsigned = allData.filter(d => String(d.dept || '').trim() === dept && !d.signature).length;
       const btn = document.createElement('button');
       btn.className = `chip ${selectedDept === dept ? 'active' : ''}`;
-      btn.innerText = dept;
+      btn.innerHTML = `${dept}<span class="chip-count">(${deptUnsigned})</span>`;
       btn.onclick = function() { setDeptFilter(dept, this); };
       container.appendChild(btn);
     });
