@@ -8,11 +8,12 @@
     * { box-sizing: border-box; }
     body { font-family: "Microsoft JhengHei", sans-serif; background: #f0f4f8; margin: 0; padding: 16px; color: #2c3e50; }
     .container { max-width: 760px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
-    .card { background: #fff; padding: 20px; border-radius: 12px; box-shadow: 0 2px 10px rgba(0,0,0,0.06); }
+    .card { background: #fff; padding: 20px; border-radius: 12px; border: 1px solid #e2e8f0; }
     h2 { margin: 0 0 12px; color: #1a5276; font-size: 20px; border-bottom: 2px solid #eaf2f8; padding-bottom: 8px; }
     .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
     input[type="text"] { flex: 1; min-width: 200px; padding: 10px 12px; border: 1.5px solid #cbd5e1; border-radius: 8px; font-size: 15px; }
     .btn { padding: 10px 16px; border: none; border-radius: 8px; font-size: 14px; font-weight: bold; cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; justify-content: center; }
+    .btn:disabled { opacity: 0.6; cursor: not-allowed; }
     .btn-primary { background: #2980b9; color: #fff; }
     .btn-success { background: #27ae60; color: #fff; }
     .btn-danger { background: #e74c3c; color: #fff; }
@@ -43,7 +44,7 @@
       <h2>🔍 查詢教師投票驗證碼</h2>
       <div class="row">
         <input type="text" id="searchCodeInput" placeholder="輸入老師姓名、職稱或處室..." onkeydown="if(event.key==='Enter') searchVoteCode()">
-        <button class="btn btn-primary" onclick="searchVoteCode()">查詢</button>
+        <button class="btn btn-primary" id="searchBtn" onclick="searchVoteCode()">查詢</button>
       </div>
       <div id="searchCodeResults" style="margin-top:8px;"></div>
     </div>
@@ -56,7 +57,7 @@
       </p>
       <div class="row">
         <input type="text" id="newMeetingInput" placeholder="輸入新場次名稱（例：115-1第2次校務會議）">
-        <button class="btn btn-warning" onclick="startNewMeeting()">封存舊場次並開啟新場次</button>
+        <button class="btn btn-warning" id="newMeetingBtn" onclick="startNewMeeting()">封存舊場次並開啟新場次</button>
       </div>
       <p style="margin:8px 0 0; font-size:12px; color:#888;">
         ※ 點擊後會自動將目前「教職員名單（含簽名）」與「投票紀錄」備份成新分頁，並清空準備新會議。
@@ -67,8 +68,8 @@
     <div class="card">
       <h2>🗳️ 議案即時管理</h2>
       <div class="row" style="margin-bottom:12px;">
-        <input type="text" id="newPropTitle" placeholder="輸入新議案內容（例：議案四：校慶補假討論）">
-        <button class="btn btn-success" onclick="addProposal()">＋ 新增議案</button>
+        <input type="text" id="newPropTitle" placeholder="輸入新議案內容（例：議案四：校慶補假討論）" onkeydown="if(event.key==='Enter') addProposal()">
+        <button class="btn btn-success" id="addPropBtn" onclick="addProposal()">＋ 新增議案</button>
       </div>
       <div id="propList">議案載入中...</div>
     </div>
@@ -85,10 +86,13 @@
   </div>
 
   <script>
-    // ★ 你的 Google Apps Script 網頁應用程式部署網址（結尾為 /exec）
     const API_URL = "https://script.google.com/macros/s/AKfycbyv4aAMD5e1xUpMkvMn4iO0MejiIKFQZxhhAMXqlZp5SlNsiPYdd6yNzS0XxcO63znrGg/exec";
 
-    // ★ 無視 CORS 限制的 JSONP 讀取工具
+    let proposalsCache = [];
+    let msgTimer = null;
+    const searchCache = new Map();
+
+    // JSONP 讀取工具（含 15 秒逾時保護，避免卡住）
     function gasGet(action, params = {}) {
       return new Promise((resolve, reject) => {
         const cbName = 'gas_cb_' + Date.now() + '_' + Math.floor(Math.random() * 10000);
@@ -96,60 +100,96 @@
         const script = document.createElement('script');
         script.src = `${API_URL}?${qs}`;
 
-        window[cbName] = (data) => {
+        const timer = setTimeout(() => {
+          cleanup();
+          reject(new Error('連線逾時，請再試一次'));
+        }, 15000);
+
+        const cleanup = () => {
+          clearTimeout(timer);
           delete window[cbName];
           script.remove();
+        };
+
+        window[cbName] = (data) => {
+          cleanup();
           resolve(data);
         };
         script.onerror = () => {
-          delete window[cbName];
-          script.remove();
+          cleanup();
           reject(new Error('JSONP 載入失敗'));
         };
         document.body.appendChild(script);
       });
     }
 
+    // 統一 POST 工具
+    async function gasPost(payload) {
+      const res = await fetch(API_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify(payload)
+      });
+      return res.json();
+    }
+
     function showMsg(text, isError = false) {
       const el = document.getElementById('msg');
       el.style.color = isError ? '#e74c3c' : '#27ae60';
-      el.innerText = text;
-      setTimeout(() => { if (el.innerText === text) el.innerText = ''; }, 4000);
+      el.textContent = text;
+      clearTimeout(msgTimer);
+      msgTimer = setTimeout(() => { if (el.textContent === text) el.textContent = ''; }, 4000);
+    }
+
+    function renderSearchResults(list, box) {
+      if (list.length === 0) {
+        box.innerHTML = '<div style="color:#888; font-size:13px;">找不到符合條件的教師資料。</div>';
+        return;
+      }
+      box.innerHTML = list.map(item => `
+        <div class="code-result-item">
+          <div>
+            <strong>${item.name}</strong>
+            <span style="font-size:12px; color:#64748b; margin-left:6px;">${item.dept} / ${item.title}</span>
+            ${item.signTime ? `<div style="font-size:12px; color:#27ae60; margin-top:2px;">✅ 簽到時間：${item.signTime}</div>` : ''}
+          </div>
+          <div>
+            ${item.voteCode
+              ? `<span class="code-pill">${item.voteCode}</span>`
+              : `<span class="code-none">尚未簽到</span>`}
+          </div>
+        </div>
+      `).join('');
     }
 
     async function searchVoteCode() {
       const keyword = document.getElementById('searchCodeInput').value.trim();
       const box = document.getElementById('searchCodeResults');
+      const btn = document.getElementById('searchBtn');
       if (!keyword) {
         box.innerHTML = '<div style="color:#e67e22; font-size:13px;">請先輸入老師姓名或處室關鍵字！</div>';
         return;
       }
+
+      // 若 20 秒內查過相同關鍵字，直接顯示快取
+      const cached = searchCache.get(keyword);
+      if (cached && (Date.now() - cached.time < 20000)) {
+        renderSearchResults(cached.data, box);
+        return;
+      }
+
+      btn.disabled = true;
       box.innerHTML = '<div style="color:#666; font-size:13px;">查詢中...</div>';
 
       try {
         const json = await gasGet('adminSearchVoteCode', { keyword });
         const list = json.ok ? (json.data || []) : [];
-
-        if (list.length === 0) {
-          box.innerHTML = '<div style="color:#888; font-size:13px;">找不到符合條件的教師資料。</div>';
-          return;
-        }
-        box.innerHTML = list.map(item => `
-          <div class="code-result-item">
-            <div>
-              <strong>${item.name}</strong>
-              <span style="font-size:12px; color:#64748b; margin-left:6px;">${item.dept} / ${item.title}</span>
-              ${item.signTime ? `<div style="font-size:12px; color:#27ae60; margin-top:2px;">✅ 簽到時間：${item.signTime}</div>` : ''}
-            </div>
-            <div>
-              ${item.voteCode
-                ? `<span class="code-pill">${item.voteCode}</span>`
-                : `<span class="code-none">尚未簽到</span>`}
-            </div>
-          </div>
-        `).join('');
+        searchCache.set(keyword, { time: Date.now(), data: list });
+        renderSearchResults(list, box);
       } catch (err) {
         box.innerHTML = '<div style="color:#e74c3c; font-size:13px;">查詢失敗：' + err.message + '</div>';
+      } finally {
+        btn.disabled = false;
       }
     }
 
@@ -158,11 +198,12 @@
         const json = await gasGet('getAdminData');
         if (!json.ok) return;
         const data = json.data || {};
-        document.getElementById('currentMeetingLabel').innerText = data.currentMeeting || '未設定';
-        renderProposals(data.proposals || []);
+        document.getElementById('currentMeetingLabel').textContent = data.currentMeeting || '未設定';
+        proposalsCache = data.proposals || [];
+        renderProposals(proposalsCache);
       } catch (err) {
         console.error('載入管理資料失敗:', err);
-        document.getElementById('currentMeetingLabel').innerText = '載入失敗';
+        document.getElementById('currentMeetingLabel').textContent = '載入失敗';
       }
     }
 
@@ -175,12 +216,12 @@
       container.innerHTML = list.map(p => {
         const isOpen = p.status !== '關閉';
         return `
-          <div class="prop-item">
+          <div class="prop-item" id="prop-${p.id}">
             <div class="prop-info">
               <div class="prop-id">${p.id} <span class="badge ${isOpen ? 'badge-open' : 'badge-closed'}">${isOpen ? '開放中' : '已關閉'}</span></div>
               <div class="prop-title">${p.title}</div>
             </div>
-            <button class="btn ${isOpen ? 'btn-danger' : 'btn-success'}" onclick="toggleStatus('${p.id}', '${isOpen ? '關閉' : '開放'}')">
+            <button class="btn ${isOpen ? 'btn-danger' : 'btn-success'}" onclick="toggleStatus('${p.id}', '${isOpen ? '關閉' : '開放'}', this)">
               ${isOpen ? '關閉投票' : '重新開放'}
             </button>
           </div>
@@ -189,58 +230,75 @@
     }
 
     async function addProposal() {
-      const title = document.getElementById('newPropTitle').value.trim();
+      const input = document.getElementById('newPropTitle');
+      const btn = document.getElementById('addPropBtn');
+      const title = input.value.trim();
       if (!title) { alert('請先輸入議案內容！'); return; }
+
+      btn.disabled = true;
+      btn.textContent = '新增中...';
       try {
-        const res = await fetch(API_URL, {
-          method: 'POST',
-          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-          body: JSON.stringify({ action: 'adminAddProposal', title: title })
-        });
-        const json = await res.json();
-        document.getElementById('newPropTitle').value = '';
+        const json = await gasPost({ action: 'adminAddProposal', title });
+        input.value = '';
         showMsg(json.message || '新增完成', !json.success);
-        loadAdminData();
+        // 若成功直接重抓最新議案編號
+        if (json.success) loadAdminData();
       } catch (err) {
         showMsg('新增失敗：' + err.message, true);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = '＋ 新增議案';
       }
     }
 
-    async function toggleStatus(pid, nextStatus) {
+    async function toggleStatus(pid, nextStatus, btnEl) {
+      // ★ 樂觀更新：先在本地畫面瞬間切換狀態，不等第二次 GET 重抓
+      const idx = proposalsCache.findIndex(p => String(p.id) === String(pid));
+      const oldStatus = idx !== -1 ? proposalsCache[idx].status : null;
+      if (idx !== -1) {
+        proposalsCache[idx].status = nextStatus;
+        renderProposals(proposalsCache);
+      }
+
       try {
-        const res = await fetch(API_URL, {
-          method: 'POST',
-          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-          body: JSON.stringify({ action: 'adminToggleProposalStatus', proposalId: pid, nextStatus: nextStatus })
-        });
-        const json = await res.json();
+        const json = await gasPost({ action: 'adminToggleProposalStatus', proposalId: pid, nextStatus });
         showMsg(json.message || '狀態已更新', !json.success);
-        loadAdminData();
+        if (!json.success && idx !== -1 && oldStatus !== null) {
+          proposalsCache[idx].status = oldStatus;
+          renderProposals(proposalsCache);
+        }
       } catch (err) {
+        // 失敗則還原畫面
+        if (idx !== -1 && oldStatus !== null) {
+          proposalsCache[idx].status = oldStatus;
+          renderProposals(proposalsCache);
+        }
         showMsg('更新失敗：' + err.message, true);
       }
     }
 
     async function startNewMeeting() {
-      const newName = document.getElementById('newMeetingInput').value.trim();
+      const input = document.getElementById('newMeetingInput');
+      const btn = document.getElementById('newMeetingBtn');
+      const newName = input.value.trim();
       if (!confirm('確定要封存目前所有簽到與投票紀錄，並清空開啟新會議嗎？')) return;
+
+      btn.disabled = true;
       showMsg('封存與重置中，請稍候...');
       try {
-        const res = await fetch(API_URL, {
-          method: 'POST',
-          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-          body: JSON.stringify({ action: 'adminStartNewMeeting', newMeetingName: newName })
-        });
-        const json = await res.json();
-        document.getElementById('newMeetingInput').value = '';
+        const json = await gasPost({ action: 'adminStartNewMeeting', newMeetingName: newName });
+        input.value = '';
+        searchCache.clear();
         showMsg(json.message || '已開啟新場次', !json.success);
-        loadAdminData();
+        if (json.success) loadAdminData();
       } catch (err) {
         showMsg('操作失敗：' + err.message, true);
+      } finally {
+        btn.disabled = false;
       }
     }
 
-    window.onload = loadAdminData;
+    document.addEventListener('DOMContentLoaded', loadAdminData);
   </script>
 </body>
 </html>
