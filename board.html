@@ -84,7 +84,7 @@
       display: inline-flex;
       justify-content: center;
       align-items: center;
-      margin-bottom: 18px;
+      margin-bottom: 22px;
       box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
       max-width: 92%;
     }
@@ -278,9 +278,6 @@
         <div class="qr-box" id="qrBox">
           <div id="voteQrCode"></div>
         </div>
-        <div id="qrTimerHint" style="color:#fde047; font-size:1.5rem; font-weight:800; margin-bottom:16px;">
-          ⏱️ QR Code 將於 <span id="qrCountdown" style="font-size:2.4rem; font-weight:900; color:#fff; background:rgba(202,138,4,0.45); border:2px solid #facc15; border-radius:12px; padding:2px 14px; margin:0 6px; font-variant-numeric:tabular-nums;">20</span> 秒後自動更新
-        </div>
         <div class="pin-panel-hint">
           掃描上方 <strong>QR Code</strong> 後有 <strong>120 秒</strong> 完成簽名，取得 3碼驗證碼即可在右側參與表決
         </div>
@@ -321,7 +318,7 @@
     const SIGN_PAGE_URL = "https://3bear-prog.github.io/chjh-meeting/index.html";
 
     const QR_REFRESH_SECONDS = 20;  // QR Code 每 20 秒變動一次（掃碼後仍有 120 秒簽到時間）
-    let qrExpiryTime = 0;           // 改記錄「真實的過期時間戳記」
+    let qrExpiryTime = 0;           // 記錄「真實的過期時間戳記」
     let isFetchingQr = false;
     let selectedPollId = '';
     let proposalsCache = [];
@@ -387,7 +384,6 @@
         });
 
         qrExpiryTime = json.data.expiry || (Date.now() + QR_REFRESH_SECONDS * 1000);
-        updateQrCountdownUI();
       } catch (err) {
         console.error('更新 QR Code 失敗:', err);
       } finally {
@@ -395,30 +391,26 @@
       }
     }
 
-    // 依真實時間計算剩餘秒數
-    function updateQrCountdownUI() {
-      const remainSec = Math.ceil((qrExpiryTime - Date.now()) / 1000);
-      if (remainSec <= 0) {
-        document.getElementById('qrCountdown').textContent = '0';
+    // 依真實時間檢查是否需要更新 QR Code（不顯示倒數）
+    function checkQrExpiry() {
+      if (Date.now() >= qrExpiryTime) {
         fetchNewQr();
-      } else {
-        document.getElementById('qrCountdown').textContent = remainSec;
       }
     }
 
     function startQrLoop() {
       fetchNewQr();
-      setInterval(updateQrCountdownUI, 1000);
+      setInterval(checkQrExpiry, 1000);
 
-      // ★ 關鍵：只要從別的視窗/分頁切回來，立刻核對是否過期
+      // 只要從別的視窗/分頁切回來，立刻核對是否過期
       document.addEventListener('visibilitychange', () => {
         if (!document.hidden) {
-          updateQrCountdownUI();
+          checkQrExpiry();
         }
       });
     }
 
-    // 2. 讀取所有議案即時開票（改用 gasGet）
+    // 2. 讀取所有議案即時開票
     async function fetchBoardData() {
       try {
         const json = await gasGet('getAllVoteResults');
