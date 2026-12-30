@@ -3,63 +3,179 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>列印簽到表</title>
+  <title>列印簽到表（B4橫放單頁）</title>
   <style>
+    @page {
+      size: B4 landscape;
+      margin: 6mm;
+    }
+
     * { box-sizing: border-box; }
-    body { font-family: "Microsoft JhengHei", "DFKai-SB", sans-serif; margin: 0; padding: 20px; background: #fff; color: #000; }
-    .toolbar { margin-bottom: 16px; display: flex; gap: 10px; justify-content: center; }
-    .btn { padding: 10px 20px; border: none; border-radius: 6px; font-size: 15px; font-weight: bold; cursor: pointer; }
+    body {
+      font-family: "Microsoft JhengHei", "DFKai-SB", sans-serif;
+      margin: 0;
+      padding: 12px 16px;
+      background: #fff;
+      color: #000;
+    }
+
+    .toolbar {
+      margin-bottom: 12px;
+      display: flex;
+      gap: 10px;
+      justify-content: center;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+    .btn {
+      padding: 8px 18px;
+      border: none;
+      border-radius: 6px;
+      font-size: 14px;
+      font-weight: bold;
+      cursor: pointer;
+    }
     .btn-print { background: #1a5276; color: #fff; }
     .btn-close { background: #95a5a6; color: #fff; }
+    .print-tip { font-size: 13px; color: #555; }
 
-    .header { text-align: center; margin-bottom: 12px; }
-    .header h2 { margin: 0 0 6px; font-size: 22px; letter-spacing: 2px; }
-    .meta { font-size: 14px; display: flex; justify-content: space-between; margin-top: 8px; padding: 0 4px; }
+    /* 單頁 B4 橫放容器 */
+    .sheet {
+      width: 100%;
+    }
 
-    table { width: 100%; border-collapse: collapse; margin-top: 8px; }
-    th, td { border: 1px solid #000; padding: 6px 8px; text-align: center; vertical-align: middle; font-size: 13px; }
-    th { background-color: #f0f0f0; font-weight: bold; }
-    .sig-cell { height: 46px; width: 180px; }
-    .sig-img { max-height: 40px; max-width: 160px; display: block; margin: 0 auto; }
+    .header {
+      text-align: center;
+      margin-bottom: 6px;
+    }
+    .header h2 {
+      margin: 0 0 2px;
+      font-size: 18px;
+      letter-spacing: 2px;
+      line-height: 1.2;
+    }
+    .header-sub {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 12px;
+      padding: 0 2px;
+      margin-top: 2px;
+    }
+    #meetingTitle {
+      font-weight: bold;
+      font-size: 13px;
+    }
+
+    /* 多欄並排區域 */
+    .columns-container {
+      display: flex;
+      gap: 6px;
+      width: 100%;
+      align-items: flex-start;
+    }
+
+    .col-table {
+      flex: 1;
+      min-width: 0;
+      border-collapse: collapse;
+      table-layout: fixed;
+      width: 100%;
+    }
+
+    .col-table th,
+    .col-table td {
+      border: 1px solid #000;
+      padding: 2px 3px;
+      text-align: center;
+      vertical-align: middle;
+      font-size: 10px;
+      line-height: 1.15;
+      overflow: hidden;
+      word-break: break-all;
+    }
+
+    .col-table th {
+      background-color: #f0f0f0;
+      font-weight: bold;
+      font-size: 10px;
+      padding: 3px 2px;
+    }
+
+    .sig-cell {
+      padding: 1px 2px !important;
+      height: var(--row-height, 26px);
+    }
+
+    .sig-img {
+      max-height: var(--sig-max-height, 22px);
+      max-width: 100%;
+      display: block;
+      margin: 0 auto;
+      object-fit: contain;
+    }
+
+    .dept-title {
+      font-size: 9px;
+      color: #222;
+      line-height: 1.1;
+    }
+
+    .time-text {
+      font-size: 9px;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
 
     @media print {
-      body { padding: 0; }
-      .no-print { display: none !important; }
-      th { background-color: #f0f0f0 !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-      tr { page-break-inside: avoid; }
+      html, body {
+        width: 100%;
+        height: 100%;
+        margin: 0;
+        padding: 0;
+      }
+      .no-print {
+        display: none !important;
+      }
+      .sheet {
+        page-break-inside: avoid;
+        break-inside: avoid;
+      }
+      .col-table th {
+        background-color: #f0f0f0 !important;
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+      }
+      tr {
+        page-break-inside: avoid;
+        break-inside: avoid;
+      }
     }
   </style>
 </head>
 <body>
   <div class="toolbar no-print">
-    <button class="btn btn-print" onclick="window.print()">🖨️ 立即列印 / 另存 PDF</button>
+    <button class="btn btn-print" onclick="window.print()">🖨️ 立即列印 / 另存 PDF（B4 橫放）</button>
     <button class="btn btn-close" onclick="window.close()">關閉視窗</button>
+    <span class="print-tip">※ 列印設定請確認紙張為「B4」、方向為「橫向」、縮放為「符合頁面」</span>
   </div>
 
-  <div class="header">
-    <h2>115學年度忠孝國中教職員會議簽到表</h2>
-    <div id="meetingTitle" style="font-size:16px; font-weight:bold; margin-bottom:4px;">場次載入中...</div>
-    <div class="meta">
-      <span id="statsText">統計載入中...</span>
-      <span id="printDate"></span>
+  <div class="sheet" id="sheet">
+    <div class="header">
+      <h2>115學年度忠孝國中教職員會議簽到表</h2>
+      <div class="header-sub">
+        <span id="meetingTitle">場次載入中...</span>
+        <span id="statsText">統計載入中...</span>
+        <span id="printDate"></span>
+      </div>
+    </div>
+
+    <div class="columns-container" id="columnsContainer">
+      <div style="width:100%; text-align:center; padding:24px; border:1px solid #ccc;">
+        名單載入中，請稍候...
+      </div>
     </div>
   </div>
-
-  <table>
-    <thead>
-      <tr>
-        <th width="8%">編號</th>
-        <th width="16%">處室</th>
-        <th width="16%">職稱</th>
-        <th width="16%">姓名</th>
-        <th width="28%">簽名</th>
-        <th width="16%">簽到時間</th>
-      </tr>
-    </thead>
-    <tbody id="rosterBody">
-      <tr><td colspan="6" style="padding:20px;">名單載入中，請稍候...</td></tr>
-    </tbody>
-  </table>
 
   <script>
     // ★ 你的 Google Apps Script 網頁應用程式部署網址（結尾為 /exec）
@@ -87,6 +203,22 @@
       });
     }
 
+    function escapeHtml(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    // 依總人數自動選擇分欄數，確保集中在一張 B4 橫放紙上
+    function pickColumnCount(total) {
+      if (total <= 24) return 2;
+      if (total <= 72) return 3;
+      if (total <= 128) return 4;
+      return 5;
+    }
+
     window.onload = async function() {
       const now = new Date();
       document.getElementById('printDate').innerText =
@@ -104,24 +236,62 @@
         document.getElementById('statsText').innerText =
           `應到：${total} 人 ｜ 實到：${signed} 人 ｜ 未到：${total - signed} 人`;
 
-        const tbody = document.getElementById('rosterBody');
+        const container = document.getElementById('columnsContainer');
         if (list.length === 0) {
-          tbody.innerHTML = '<tr><td colspan="6" style="padding:20px;">尚無名單資料</td></tr>';
+          container.innerHTML = '<div style="width:100%; text-align:center; padding:24px; border:1px solid #000;">尚無名單資料</div>';
           return;
         }
-        tbody.innerHTML = list.map(item => `
-          <tr>
-            <td>${item.id}</td>
-            <td>${item.dept}</td>
-            <td>${item.title}</td>
-            <td><strong>${item.name}</strong></td>
-            <td class="sig-cell">${item.signature ? `<img src="${item.signature}" class="sig-img" alt="已簽名">` : ''}</td>
-            <td>${item.signTime || ''}</td>
-          </tr>
-        `).join('');
+
+        const colCount = pickColumnCount(total);
+        const rowsPerCol = Math.ceil(total / colCount);
+
+        // 估算 B4 橫放可用高度（約 222mm ≈ 839px），扣除表頭後動態計算每列高度
+        const usableHeightPx = 790;
+        const headerHeightPx = 22;
+        const calcRowHeight = Math.floor((usableHeightPx - headerHeightPx) / rowsPerCol);
+        const rowHeight = Math.max(18, Math.min(36, calcRowHeight));
+        const sigMaxHeight = Math.max(14, rowHeight - 4);
+
+        const root = document.documentElement;
+        root.style.setProperty('--row-height', `${rowHeight}px`);
+        root.style.setProperty('--sig-max-height', `${sigMaxHeight}px`);
+
+        let html = '';
+        for (let c = 0; c < colCount; c++) {
+          const slice = list.slice(c * rowsPerCol, (c + 1) * rowsPerCol);
+          if (slice.length === 0) continue;
+
+          const rowsHtml = slice.map(item => `
+            <tr>
+              <td>${escapeHtml(item.id)}</td>
+              <td class="dept-title">${escapeHtml(item.dept)}<br>${escapeHtml(item.title)}</td>
+              <td><strong>${escapeHtml(item.name)}</strong></td>
+              <td class="sig-cell">${item.signature ? `<img src="${item.signature}" class="sig-img" alt="已簽名">` : ''}</td>
+              <td class="time-text">${escapeHtml(item.signTime || '')}</td>
+            </tr>
+          `).join('');
+
+          html += `
+            <table class="col-table">
+              <thead>
+                <tr>
+                  <th style="width:10%;">編號</th>
+                  <th style="width:22%;">處室/職稱</th>
+                  <th style="width:18%;">姓名</th>
+                  <th style="width:34%;">簽名</th>
+                  <th style="width:16%;">時間</th>
+                </tr>
+              </thead>
+              <tbody>${rowsHtml}</tbody>
+            </table>
+          `;
+        }
+
+        container.innerHTML = html;
       } catch (err) {
         document.getElementById('meetingTitle').innerText = '資料載入失敗，請檢查 API_URL 或網路連線。';
-        document.getElementById('rosterBody').innerHTML = `<tr><td colspan="6" style="padding:20px; color:red;">錯誤：${err.message}</td></tr>`;
+        document.getElementById('columnsContainer').innerHTML =
+          `<div style="width:100%; text-align:center; padding:24px; border:1px solid red; color:red;">錯誤：${escapeHtml(err.message)}</div>`;
       }
     };
   </script>
