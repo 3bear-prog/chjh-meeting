@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>教職員會議多議案投票系統</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { font-family: "Microsoft JhengHei", sans-serif; background: #eef2f5; margin: 0; padding: 16px; display: flex; justify-content: center; }
+    .box { background: #fff; padding: 24px; border-radius: 12px; box-shadow: 0 4px 12px rgba(0,0,0,0.1); width: 100%; max-width: 520px; }
+    h2 { text-align: center; color: #1a5276; margin: 0 0 12px; }
+    label { font-weight: bold; display: block; margin-top: 14px; color: #2c3e50; }
+    select, input[type="text"] { width: 100%; padding: 12px; font-size: 16px; border: 2px solid #cbd5e1; border-radius: 8px; margin-top: 6px; background: #fff; }
+    input[type="text"] { font-size: 24px; text-align: center; letter-spacing: 6px; }
+    .options { margin-top: 12px; display: flex; flex-direction: column; gap: 8px; }
+    .opt-label { display: flex; align-items: center; padding: 12px; border: 2px solid #e0e0e0; border-radius: 8px; cursor: pointer; font-size: 16px; margin-top: 0; }
+    .opt-label:hover { background: #f4f9fd; border-color: #3498db; }
+    .opt-label input { margin-right: 12px; transform: scale(1.3); }
+    button { width: 100%; padding: 14px; margin-top: 18px; background: #27ae60; color: #fff; border: none; border-radius: 8px; font-size: 16px; font-weight: bold; cursor: pointer; }
+    button:hover { background: #219150; }
+    button:disabled { background: #95a5a6; cursor: not-allowed; }
+    #msg { margin-top: 14px; text-align: center; font-weight: bold; font-size: 15px; min-height: 22px; }
+    .results { margin-top: 26px; padding-top: 16px; border-top: 2px dashed #ddd; }
+    .res-card { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 12px; margin-bottom: 10px; }
+    .res-title { font-weight: bold; color: #1a5276; margin-bottom: 6px; display: flex; justify-content: space-between; font-size: 15px; }
+    .res-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; text-align: center; font-size: 13px; }
+    .res-item { background: #fff; border: 1px solid #e2e8f0; border-radius: 6px; padding: 6px 4px; }
+    .res-item strong { display: block; font-size: 16px; margin-top: 2px; color: #2c3e50; }
+    .badge-closed { font-size: 12px; color: #e74c3c; }
+  </style>
+</head>
+<body>
+  <div class="box">
+    <h2>會議提案投票</h2>
+
+    <label for="proposalSelect">1. 請選擇要投票的議案：</label>
+    <select id="proposalSelect">
+      <option value="">議案載入中...</option>
+    </select>
+
+    <label for="voteCode" id="voteCodeLabel">2. 請輸入您的個人投票驗證碼（3位數字）：</label>
+    <input type="text" id="voteCode" maxlength="3" inputmode="numeric" pattern="[0-9]*" placeholder="例如：582">
+
+    <label>3. 請選擇您的意見：</label>
+    <div class="options">
+      <label class="opt-label"><input type="radio" name="choice" value="同意"> 1. 同意</label>
+      <label class="opt-label"><input type="radio" name="choice" value="不同意"> 2. 不同意</label>
+      <label class="opt-label"><input type="radio" name="choice" value="無意見"> 3. 無意見</label>
+    </div>
+
+    <button id="submitBtn" onclick="sendVote()">送出投票</button>
+    <div id="msg"></div>
+
+    <div class="results">
+      <h3 style="text-align:center; margin:0 0 12px;">各議案即時票數統計</h3>
+      <div id="resultsContainer">統計載入中...</div>
+    </div>
+  </div>
+
+  <script>
+    // ★ 請貼上你的 Google Apps Script 網頁應用程式部署網址（結尾為 /exec）
+    const API_URL = "https://script.google.com/macros/s/AKfycbyv4aAMD5e1xUpMkvMn4iO0MejiIKFQZxhhAMXqlZp5SlNsiPYdd6yNzS0XxcO63znrGg/exec";
+
+    // 從網址參數讀取 code（例如 vote.html?code=582）
+    const urlParams = new URLSearchParams(window.location.search);
+    const PRESET_CODE = urlParams.get('code') || '';
+
+    // 統一讀取第一方網域 localStorage 的裝置 Token
+    function getDeviceToken() {
+      try {
+        return localStorage.getItem('chjh_device_token') || '';
+      } catch (_) {
+        return '';
+      }
+    }
+
+    async function loadProposalsAndResults() {
+      try {
+        const res = await fetch(`${API_URL}?action=getAllVoteResults`);
+        const json = await res.json();
+        if (!json.ok) return;
+
+        const list = json.data || [];
+        const select = document.getElementById('proposalSelect');
+        const prevVal = select.value;
+        select.innerHTML = '';
+
+        const openList = list.filter(p => p.status !== '關閉');
+        if (openList.length === 0) {
+          select.innerHTML = '<option value="">目前無開放投票的議案</option>';
+        } else {
+          openList.forEach(p => {
+            const opt = document.createElement('option');
+            opt.value = p.id;
+            opt.innerText = p.title;
+            select.appendChild(opt);
+          });
+          if (prevVal && openList.some(p => p.id === prevVal)) {
+            select.value = prevVal;
+          }
+        }
+        renderResults(list);
+      } catch (err) {
+        console.error('載入議案與結果失敗:', err);
+      }
+    }
+
+    function renderResults(list) {
+      const container = document.getElementById('resultsContainer');
+      if (!list || list.length === 0) {
+        container.innerHTML = '<div style="text-align:center;color:#888;">尚無議案資料</div>';
+        return;
+      }
+      container.innerHTML = list.map(p => `
+        <div class="res-card">
+          <div class="res-title">
+            <span>${p.title}</span>
+            ${p.status === '關閉' ? '<span class="badge-closed">已關閉</span>' : ''}
+          </div>
+          <div class="res-grid">
+            <div class="res-item">同意<strong>${p['同意']}</strong></div>
+            <div class="res-item">不同意<strong>${p['不同意']}</strong></div>
+            <div class="res-item">無意見<strong>${p['無意見']}</strong></div>
+            <div class="res-item">總票數<strong>${p.total}</strong></div>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    async function sendVote() {
+      const pid = document.getElementById('proposalSelect').value;
+      const code = document.getElementById('voteCode').value.trim();
+      const selected = document.querySelector('input[name="choice"]:checked');
+      const msgDiv = document.getElementById('msg');
+      const btn = document.getElementById('submitBtn');
+
+      if (!pid) { msgDiv.style.color = 'red'; msgDiv.innerText = '目前沒有可投票的議案！'; return; }
+      if (!code || code.length !== 3) { msgDiv.style.color = 'red'; msgDiv.innerText = '請輸入完整的 3 位數字驗證碼！'; return; }
+      if (!selected) { msgDiv.style.color = 'red'; msgDiv.innerText = '請選擇一個投票選項！'; return; }
+
+      msgDiv.style.color = '#333';
+      msgDiv.innerText = '送出中...';
+      btn.disabled = true;
+
+      try {
+        const res = await fetch(API_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' }, // 避開 CORS 問題
+          body: JSON.stringify({
+            action: 'submitVote',
+            voteCode: code,
+            proposalId: pid,
+            choice: selected.value,
+            deviceToken: getDeviceToken()
+          })
+        });
+        const json = await res.json();
+
+        msgDiv.style.color = json.success ? 'green' : 'red';
+        msgDiv.innerText = json.message;
+        if (json.success) {
+          document.querySelectorAll('input[name="choice"]').forEach(r => r.checked = false);
+          loadProposalsAndResults();
+        }
+      } catch (err) {
+        msgDiv.style.color = 'red';
+        msgDiv.innerText = '送出失敗，請檢查網路連線：' + err.message;
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    window.onload = () => {
+      // 優先用網址參數，若無則讀取剛簽到存在手機的驗證碼
+      let storedCode = '';
+      try { storedCode = localStorage.getItem('chjh_vote_code') || ''; } catch (_) {}
+      const autoCode = PRESET_CODE || storedCode;
+
+      if (autoCode && autoCode.length === 3) {
+        const input = document.getElementById('voteCode');
+        const label = document.getElementById('voteCodeLabel');
+        input.value = autoCode;
+        input.readOnly = true;
+        input.style.background = '#e8f8f5';
+        input.style.borderColor = '#27ae60';
+        input.style.color = '#1e8449';
+        label.innerText = '2. 您的個人投票驗證碼（已自動驗證帶入）：';
+      }
+      loadProposalsAndResults();
+      setInterval(loadProposalsAndResults, 5000);
+    };
+  </script>
+</body>
+</html>

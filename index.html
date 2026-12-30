@@ -1,0 +1,481 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>115學年度忠孝國中教職員會議簽到表</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { font-family: "Microsoft JhengHei", -apple-system, BlinkMacSystemFont, sans-serif; margin: 0; padding: 12px; background: #f0f4f8; color: #2c3e50; }
+    .container { max-width: 960px; margin: 0 auto; background: #fff; border-radius: 12px; box-shadow: 0 2px 12px rgba(0,0,0,0.08); overflow: hidden; }
+    
+    /* 標題區 */
+    .header { background: #1a5276; color: #fff; padding: 16px; text-align: center; }
+    .header h2 { margin: 0; font-size: 20px; }
+    .stats { margin-top: 6px; font-size: 13px; opacity: 0.9; }
+
+    /* 固定頂部控制列 (手機方便查找) */
+    .sticky-controls { position: sticky; top: 0; z-index: 100; background: #fff; padding: 12px 16px; border-bottom: 1px solid #e0e6ed; box-shadow: 0 2px 6px rgba(0,0,0,0.04); }
+    .search-row { display: flex; gap: 8px; margin-bottom: 10px; }
+    .search-box { flex: 1; padding: 10px 14px; border: 1.5px solid #cbd5e1; border-radius: 8px; font-size: 16px; outline: none; }
+    .search-box:focus { border-color: #2980b9; }
+    .btn { padding: 10px 14px; border: none; border-radius: 8px; cursor: pointer; font-size: 14px; font-weight: bold; text-decoration: none; display: inline-flex; align-items: center; justify-content: center; white-space: nowrap; }
+    .btn-vote { background: #27ae60; color: #fff; }
+    .btn-print { background: #34495e; color: #fff; }
+    
+    /* 篩選標籤列 */
+    .filter-chips { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 4px; -webkit-overflow-scrolling: touch; }
+    .filter-chips::-webkit-scrollbar { display: none; }
+    .chip { padding: 6px 12px; border-radius: 20px; background: #edf2f7; color: #4a5568; font-size: 13px; border: none; cursor: pointer; white-space: nowrap; font-weight: 500; }
+    .chip.active { background: #2980b9; color: #fff; font-weight: bold; }
+    .chip-status.active { background: #e67e22; color: #fff; }
+
+    /* 桌面版表格 */
+    .table-wrap { padding: 0 16px 16px; }
+    table { width: 100%; border-collapse: collapse; margin-top: 12px; }
+    th, td { border: 1px solid #cbd5e1; padding: 10px 8px; text-align: center; vertical-align: middle; }
+    th { background-color: #eaf2f8; color: #1a5276; font-weight: bold; }
+    .sig-cell { cursor: pointer; min-width: 140px; height: 58px; background: #f8fafc; transition: background 0.15s; }
+    .sig-cell:hover { background: #e8f8f5; }
+    .sig-img { max-height: 48px; max-width: 130px; display: block; margin: 0 auto; }
+    .sign-hint { display: inline-block; padding: 6px 14px; background: #ebf5fb; color: #2980b9; border: 1px solid #aed6f1; border-radius: 6px; font-size: 13px; font-weight: bold; }
+
+    /* 過期與載入提示 */
+    .expired-box { text-align: center; padding: 40px 20px; margin: 20px; background: #fff3cd; border: 2px solid #ffc107; border-radius: 10px; color: #856404; }
+    .loading-box { text-align: center; padding: 50px 20px; color: #64748b; font-size: 15px; }
+
+    /* 手寫板與驗證碼彈窗 */
+    .modal { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.65); justify-content: center; align-items: center; z-index: 999; padding: 12px; }
+    .modal-content { background: #fff; padding: 20px; border-radius: 14px; width: 100%; max-width: 480px; text-align: center; box-shadow: 0 10px 25px rgba(0,0,0,0.2); }
+    .modal-content h3 { margin-top: 0; color: #1a5276; font-size: 18px; }
+    canvas { border: 2px dashed #2980b9; border-radius: 8px; background: #fff; touch-action: none; width: 100%; height: 220px; }
+    .modal-btns { margin-top: 16px; display: flex; gap: 10px; justify-content: space-between; }
+    .modal-btns .btn { flex: 1; padding: 12px; font-size: 15px; }
+    .btn-clear { background: #e74c3c; color: #fff; }
+    .btn-save { background: #2980b9; color: #fff; }
+    .btn-cancel { background: #95a5a6; color: #fff; }
+    .vote-code-box { font-size: 34px; font-weight: bold; letter-spacing: 6px; color: #d35400; margin: 15px 0; padding: 14px; background: #fdebd0; border: 2px solid #f5b041; border-radius: 10px; }
+
+    /* 手機版響應式卡片排版（一列 2 位教師、縮小化） */
+    @media screen and (max-width: 640px) {
+      body { padding: 0; background: #f0f4f8; }
+      .container { border-radius: 0; box-shadow: none; min-height: 100vh; }
+      .header { padding: 12px; }
+      .header h2 { font-size: 16px; }
+      .btn-print { display: none; }
+      .table-wrap { padding: 8px; }
+      
+      table, thead, tbody, th, td, tr { width: 100%; }
+      table { display: block; margin-top: 4px; }
+      thead { display: none; }
+      
+      tbody {
+        display: grid;
+        grid-template-columns: repeat(2, 1fr);
+        gap: 8px;
+      }
+
+      tr {
+        background: #fff;
+        border: 1px solid #e2e8f0;
+        border-radius: 8px;
+        padding: 8px;
+        margin: 0;
+        box-shadow: 0 1px 3px rgba(0,0,0,0.04);
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        gap: 4px;
+      }
+      td { border: none; padding: 0; text-align: left; display: block; }
+      
+      .td-id { display: none; }
+      .td-name { font-size: 15px; font-weight: bold; color: #1a202c; line-height: 1.2; }
+      .td-meta { font-size: 11px; color: #64748b; line-height: 1.2; }
+      .td-time { font-size: 11px; color: #27ae60; font-weight: bold; text-align: right; margin-top: 2px; min-height: 14px; }
+      .td-sig {
+        margin-top: 4px;
+        padding-top: 6px;
+        border-top: 1px dashed #e2e8f0;
+        height: auto;
+        min-height: 36px;
+        background: transparent;
+        text-align: center;
+      }
+      .sig-hint { width: 100%; padding: 6px 4px; font-size: 12px; }
+      .sig-img { max-height: 34px; max-width: 100%; }
+    }
+
+    /* 列印專用樣式（還原正式表格） */
+    @media print {
+      body { background: #fff; padding: 0; }
+      .container { box-shadow: none; max-width: 100%; border-radius: 0; }
+      .header { background: #fff !important; color: #000 !important; padding: 0 0 10px 0; }
+      .no-print, .sticky-controls, .stats { display: none !important; }
+      .table-wrap { padding: 0; }
+      table { margin-top: 0; }
+      th, td { border: 1px solid #000 !important; color: #000 !important; }
+      th { background-color: #f0f0f0 !important; -webkit-print-color-adjust: exact; }
+    }
+  </style>
+</head>
+<body>
+
+<div class="container">
+  <div class="header">
+    <h2>115學年度忠孝國中教職員會議簽到表</h2>
+    <div class="stats" id="statsText" style="display:none;">名單載入中...</div>
+  </div>
+
+  <!-- 載入中畫面 -->
+  <div id="loadingBox" class="loading-box">
+    正在驗證 QR Code 與連線至伺服器，請稍候...
+  </div>
+
+  <!-- QR Code 過期畫面 -->
+  <div id="expiredBox" class="expired-box no-print" style="display:none;">
+    <h3>⚠️ QR Code 已過期或連結無效</h3>
+    <p>會議 QR Code 每 <strong>90 秒</strong> 會自動更新一次。</p>
+    <p>請重新掃描大螢幕上的最新 QR Code 方可進行簽到！</p>
+  </div>
+
+  <!-- 簽到主畫面 -->
+  <div id="mainContent" style="display:none;">
+    <div class="sticky-controls no-print">
+      <div class="search-row">
+        <input type="text" id="searchInput" class="search-box" placeholder="🔍 搜尋姓名、職務或處室..." oninput="applyFilters()">
+        <a href="vote.html" id="topVoteBtn" class="btn btn-vote">前往投票</a>
+        <button class="btn btn-print" onclick="window.print()">列印簽到表</button>
+      </div>
+      <div class="filter-chips" id="chipContainer">
+        <button class="chip active" onclick="setTitleFilter('ALL', this)">全部職務</button>
+        <button class="chip chip-status" id="unsignedChip" onclick="toggleUnsigned(this)">只看未簽到</button>
+      </div>
+    </div>
+
+    <div class="table-wrap">
+      <table id="rosterTable">
+        <thead>
+          <tr>
+            <th width="8%">編號</th>
+            <th width="16%">處室</th>
+            <th width="16%">職稱</th>
+            <th width="16%">姓名</th>
+            <th width="28%">簽名欄（點選簽名）</th>
+            <th width="16%">簽到時間</th>
+          </tr>
+        </thead>
+        <tbody id="rosterBody">
+          <tr><td colspan="6" style="text-align:center; padding:30px;">名單載入中，請稍候...</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<!-- 手寫板彈窗 -->
+<div id="sigModal" class="modal no-print">
+  <div class="modal-content">
+    <h3 id="modalTitle">請在此簽名</h3>
+    <canvas id="sigCanvas" width="420" height="220"></canvas>
+    <div class="modal-btns">
+      <button class="btn btn-clear" onclick="clearCanvas()">清除</button>
+      <button class="btn btn-cancel" onclick="closeModal()">取消</button>
+      <button class="btn btn-save" id="saveSigBtn" onclick="saveSig()">確認送出</button>
+    </div>
+  </div>
+</div>
+
+<!-- 驗證碼顯示彈窗 -->
+<div id="codeModal" class="modal no-print">
+  <div class="modal-content">
+    <h3>✅ 簽到成功！</h3>
+    <p>您的本次會議專屬投票驗證碼為：</p>
+    <div class="vote-code-box" id="displayVoteCode"></div>
+    <p style="font-size: 13px; color: #666;">點擊下方「立即去投票」將自動帶入驗證碼，無須重新輸入。</p>
+    <div class="modal-btns">
+      <a href="vote.html" class="btn btn-vote" id="goVoteBtn">立即去投票</a>
+      <button class="btn btn-cancel" onclick="document.getElementById('codeModal').style.display='none'">關閉</button>
+    </div>
+  </div>
+</div>
+
+<script>
+  // ★ 請貼上你的 Google Apps Script 網頁應用程式部署網址（結尾為 /exec）
+  const API_URL = "https://script.google.com/macros/s/AKfycbyv4aAMD5e1xUpMkvMn4iO0MejiIKFQZxhhAMXqlZp5SlNsiPYdd6yNzS0XxcO63znrGg/exec";
+
+  // 從網址參數讀取 token（例如 ?token=ABC123）
+  const urlParams = new URLSearchParams(window.location.search);
+  const CURRENT_TOKEN = urlParams.get('token') || '';
+
+  let allData = [];
+  let selectedTitle = 'ALL';
+  let onlyUnsigned = false;
+  let currentRowNum = null;
+  let canvas, ctx, drawing = false, hasDrawn = false;
+
+  // 取得或建立這支手機的第一方永久 Token（在 GitHub Pages 網域下非常穩定）
+  function getDeviceToken() {
+    let token = '';
+    try {
+      token = localStorage.getItem('chjh_device_token') || '';
+      if (!token) {
+        token = (window.crypto && crypto.randomUUID)
+          ? crypto.randomUUID()
+          : (Math.random().toString(36).slice(2) + Date.now().toString(36));
+        localStorage.setItem('chjh_device_token', token);
+      }
+    } catch (_) {}
+    return token;
+  }
+
+  window.onload = async function() {
+    // 若這支手機已經簽過到，頂部「前往投票」直接自動帶入驗證碼
+    try {
+      const savedCode = localStorage.getItem('chjh_vote_code');
+      if (savedCode) {
+        document.getElementById('topVoteBtn').href = `vote.html?code=${encodeURIComponent(savedCode)}`;
+      }
+    } catch (_) {}
+
+    await checkTokenAndInit();
+  };
+
+  async function checkTokenAndInit() {
+    const loadingBox = document.getElementById('loadingBox');
+    const expiredBox = document.getElementById('expiredBox');
+    const mainContent = document.getElementById('mainContent');
+    const statsText = document.getElementById('statsText');
+
+    if (!CURRENT_TOKEN) {
+      loadingBox.style.display = 'none';
+      expiredBox.style.display = 'block';
+      return;
+    }
+
+    try {
+      const res = await fetch(`${API_URL}?action=validateToken&token=${encodeURIComponent(CURRENT_TOKEN)}`);
+      const json = await res.json();
+
+      loadingBox.style.display = 'none';
+      if (json.ok && json.isValid) {
+        mainContent.style.display = 'block';
+        statsText.style.display = 'block';
+        initCanvas();
+        loadRoster();
+      } else {
+        expiredBox.style.display = 'block';
+      }
+    } catch (err) {
+      loadingBox.innerText = '連線失敗，請檢查網路或確認 API_URL 是否正確。';
+      console.error(err);
+    }
+  }
+
+  async function loadRoster() {
+    try {
+      const res = await fetch(`${API_URL}?action=getRoster`);
+      const json = await res.json();
+      if (json.ok) {
+        allData = json.data || [];
+        buildTitleChips();
+        updateStats();
+        renderTable();
+      }
+    } catch (err) {
+      console.error('載入名單失敗:', err);
+    }
+  }
+
+  function updateStats() {
+    const total = allData.length;
+    const signed = allData.filter(d => Boolean(d.signature)).length;
+    document.getElementById('statsText').innerText = `已簽到：${signed} / ${total} 人（未簽到：${total - signed} 人）`;
+  }
+
+  function buildTitleChips() {
+    const container = document.getElementById('chipContainer');
+    const titles = [...new Set(allData.map(item => item.title).filter(Boolean))];
+    container.innerHTML = `
+      <button class="chip ${selectedTitle === 'ALL' ? 'active' : ''}" onclick="setTitleFilter('ALL', this)">全部職務</button>
+      <button class="chip chip-status ${onlyUnsigned ? 'active' : ''}" id="unsignedChip" onclick="toggleUnsigned(this)">只看未簽到</button>
+    `;
+    titles.forEach(title => {
+      const btn = document.createElement('button');
+      btn.className = `chip ${selectedTitle === title ? 'active' : ''}`;
+      btn.innerText = title;
+      btn.onclick = function() { setTitleFilter(title, this); };
+      container.appendChild(btn);
+    });
+  }
+
+  function setTitleFilter(title, btnEl) {
+    selectedTitle = title;
+    document.querySelectorAll('#chipContainer .chip:not(.chip-status)').forEach(c => c.classList.remove('active'));
+    btnEl.classList.add('active');
+    renderTable();
+  }
+
+  function toggleUnsigned(btnEl) {
+    onlyUnsigned = !onlyUnsigned;
+    btnEl.classList.toggle('active', onlyUnsigned);
+    renderTable();
+  }
+
+  function applyFilters() {
+    renderTable();
+  }
+
+  function renderTable() {
+    const q = document.getElementById('searchInput').value.trim().toLowerCase();
+    const tbody = document.getElementById('rosterBody');
+    tbody.innerHTML = '';
+
+    const filtered = allData.filter(item => {
+      if (selectedTitle !== 'ALL' && item.title !== selectedTitle) return false;
+      if (onlyUnsigned && item.signature) return false;
+      if (q) {
+        const text = `${item.id} ${item.dept} ${item.title} ${item.name}`.toLowerCase();
+        if (!text.includes(q)) return false;
+      }
+      return true;
+    });
+
+    if (filtered.length === 0) {
+      tbody.innerHTML = `<tr><td colspan="6" style="text-align:center; padding:24px; color:#888;">找不到符合條件的教職員</td></tr>`;
+      return;
+    }
+
+    filtered.forEach(item => {
+      const tr = document.createElement('tr');
+      const isSigned = Boolean(item.signature);
+      const sigContent = isSigned
+        ? `<img src="${item.signature}" class="sig-img" alt="已簽名">`
+        : `<span class="sign-hint no-print">✍️ 點此簽名</span>`;
+
+      tr.innerHTML = `
+        <td class="td-id">${item.id}</td>
+        <td class="td-meta">${item.dept}</td>
+        <td class="td-meta">${item.title}</td>
+        <td class="td-name"><strong>${item.name}</strong></td>
+        <td class="sig-cell td-sig" onclick="openSigModal(${item.rowNum}, '${item.name}', ${isSigned})">${sigContent}</td>
+        <td class="td-time">${item.signTime ? '✅ ' + item.signTime : ''}</td>
+      `;
+      tbody.appendChild(tr);
+    });
+  }
+
+  function initCanvas() {
+    canvas = document.getElementById('sigCanvas');
+    ctx = canvas.getContext('2d');
+    ctx.lineWidth = 3.5;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.strokeStyle = '#000';
+
+    const getPos = (e) => {
+      const rect = canvas.getBoundingClientRect();
+      const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+      const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+      return {
+        x: (clientX - rect.left) * (canvas.width / rect.width),
+        y: (clientY - rect.top) * (canvas.height / rect.height)
+      };
+    };
+
+    const start = (e) => { e.preventDefault(); drawing = true; hasDrawn = true; const p = getPos(e); ctx.beginPath(); ctx.moveTo(p.x, p.y); };
+    const move = (e) => { if (!drawing) return; e.preventDefault(); const p = getPos(e); ctx.lineTo(p.x, p.y); ctx.stroke(); };
+    const end = () => { drawing = false; };
+
+    canvas.addEventListener('mousedown', start);
+    canvas.addEventListener('mousemove', move);
+    canvas.addEventListener('mouseup', end);
+    canvas.addEventListener('mouseleave', end);
+    canvas.addEventListener('touchstart', start, { passive: false });
+    canvas.addEventListener('touchmove', move, { passive: false });
+    canvas.addEventListener('touchend', end);
+  }
+
+  function openSigModal(rowNum, name, alreadySigned) {
+    if (alreadySigned) {
+      let myRow = '', myCode = '';
+      try {
+        myRow = localStorage.getItem('chjh_my_row') || '';
+        myCode = localStorage.getItem('chjh_vote_code') || '';
+      } catch (_) {}
+
+      if (myRow === String(rowNum) && myCode) {
+        document.getElementById('displayVoteCode').innerText = myCode;
+        document.getElementById('goVoteBtn').href = `vote.html?code=${encodeURIComponent(myCode)}`;
+        document.getElementById('codeModal').style.display = 'flex';
+        return;
+      }
+
+      alert(`${name} 老師已完成簽到！\n（為保護投票隱私，無法透過名單查看他人的投票驗證碼）`);
+      return;
+    }
+    currentRowNum = rowNum;
+    document.getElementById('modalTitle').innerText = `${name} 老師，請簽名`;
+    clearCanvas();
+    document.getElementById('sigModal').style.display = 'flex';
+  }
+
+  function clearCanvas() {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    hasDrawn = false;
+  }
+
+  function closeModal() {
+    document.getElementById('sigModal').style.display = 'none';
+  }
+
+  async function saveSig() {
+    if (!hasDrawn) {
+      alert('請先在畫布上簽名！');
+      return;
+    }
+    const dataUrl = canvas.toDataURL('image/png');
+    const saveBtn = document.getElementById('saveSigBtn');
+    saveBtn.disabled = true;
+    saveBtn.innerText = '傳送中...';
+
+    try {
+      const res = await fetch(API_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({
+          action: 'saveSignature',
+          rowNum: currentRowNum,
+          dataUrl: dataUrl,
+          token: CURRENT_TOKEN,
+          deviceToken: getDeviceToken()
+        })
+      });
+      const json = await res.json();
+
+      if (json.success) {
+        closeModal();
+        document.getElementById('displayVoteCode').innerText = json.voteCode;
+        try {
+          localStorage.setItem('chjh_vote_code', json.voteCode);
+          localStorage.setItem('chjh_my_row', String(currentRowNum));
+        } catch (_) {}
+
+        const voteLink = `vote.html?code=${encodeURIComponent(json.voteCode)}`;
+        document.getElementById('goVoteBtn').href = voteLink;
+        document.getElementById('topVoteBtn').href = voteLink;
+        document.getElementById('codeModal').style.display = 'flex';
+        loadRoster();
+      } else {
+        alert(json.message || '簽名失敗，請稍後再試。');
+      }
+    } catch (err) {
+      alert('送出失敗，請檢查網路連線：' + err.message);
+    } finally {
+      saveBtn.disabled = false;
+      saveBtn.innerText = '確認送出';
+    }
+  }
+</script>
+</body>
+</html>

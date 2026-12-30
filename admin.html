@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>會議與議案管理後台</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { font-family: "Microsoft JhengHei", sans-serif; background: #f0f4f8; margin: 0; padding: 16px; color: #2c3e50; }
+    .container { max-width: 760px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
+    .card { background: #fff; padding: 20px; border-radius: 12px; box-shadow: 0 2px 10px rgba(0,0,0,0.06); }
+    h2 { margin: 0 0 12px; color: #1a5276; font-size: 20px; border-bottom: 2px solid #eaf2f8; padding-bottom: 8px; }
+    .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+    input[type="text"] { flex: 1; min-width: 200px; padding: 10px 12px; border: 1.5px solid #cbd5e1; border-radius: 8px; font-size: 15px; }
+    .btn { padding: 10px 16px; border: none; border-radius: 8px; font-size: 14px; font-weight: bold; cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; justify-content: center; }
+    .btn-primary { background: #2980b9; color: #fff; }
+    .btn-success { background: #27ae60; color: #fff; }
+    .btn-danger { background: #e74c3c; color: #fff; }
+    .btn-warning { background: #e67e22; color: #fff; }
+    .btn-dark { background: #34495e; color: #fff; }
+    .prop-item { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 12px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; margin-top: 8px; }
+    .prop-info { flex: 1; }
+    .prop-id { font-size: 12px; color: #64748b; font-weight: bold; }
+    .prop-title { font-size: 16px; font-weight: bold; margin-top: 2px; }
+    .badge { padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: bold; }
+    .badge-open { background: #d5f5e3; color: #1e8449; }
+    .badge-closed { background: #fadbd8; color: #c0392b; }
+    #msg { text-align: center; font-weight: bold; min-height: 22px; color: #27ae60; }
+    .quick-links { display: flex; gap: 10px; flex-wrap: wrap; }
+
+    /* 查詢驗證碼結果樣式 */
+    .code-result-item { display: flex; justify-content: space-between; align-items: center; padding: 10px 12px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; margin-top: 8px; }
+    .code-pill { font-size: 20px; font-weight: bold; letter-spacing: 3px; color: #d35400; background: #fdebd0; border: 1.5px solid #f5b041; padding: 4px 12px; border-radius: 8px; }
+    .code-none { font-size: 13px; color: #95a5a6; font-weight: bold; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div id="msg"></div>
+
+    <!-- 1. 查詢教師投票驗證碼 -->
+    <div class="card">
+      <h2>🔍 查詢教師投票驗證碼</h2>
+      <div class="row">
+        <input type="text" id="searchCodeInput" placeholder="輸入老師姓名、職稱或處室..." onkeydown="if(event.key==='Enter') searchVoteCode()">
+        <button class="btn btn-primary" onclick="searchVoteCode()">查詢</button>
+      </div>
+      <div id="searchCodeResults" style="margin-top:8px;"></div>
+    </div>
+
+    <!-- 2. 會議場次管理 -->
+    <div class="card">
+      <h2>📅 會議場次管理</h2>
+      <p style="margin:0 0 10px; font-size:14px; color:#555;">
+        目前場次：<strong id="currentMeetingLabel" style="color:#1a5276;">載入中...</strong>
+      </p>
+      <div class="row">
+        <input type="text" id="newMeetingInput" placeholder="輸入新場次名稱（例：115-1第2次校務會議）">
+        <button class="btn btn-warning" onclick="startNewMeeting()">封存舊場次並開啟新場次</button>
+      </div>
+      <p style="margin:8px 0 0; font-size:12px; color:#888;">
+        ※ 點擊後會自動將目前「教職員名單（含簽名）」與「投票紀錄」備份成新分頁，並清空準備新會議。
+      </p>
+    </div>
+
+    <!-- 3. 議案即時管理 -->
+    <div class="card">
+      <h2>🗳️ 議案即時管理</h2>
+      <div class="row" style="margin-bottom:12px;">
+        <input type="text" id="newPropTitle" placeholder="輸入新議案內容（例：議案四：校慶補假討論）">
+        <button class="btn btn-success" onclick="addProposal()">＋ 新增議案</button>
+      </div>
+      <div id="propList">議案載入中...</div>
+    </div>
+
+    <!-- 4. 快速開啟其他頁面 -->
+    <div class="card">
+      <h2>🔗 快速開啟頁面</h2>
+      <div class="quick-links">
+        <a href="board.html" target="_blank" class="btn btn-dark">開啟大螢幕看板 (board)</a>
+        <a href="vote.html" target="_blank" class="btn btn-primary">開啟投票頁面 (vote)</a>
+        <a href="print.html" target="_blank" class="btn btn-warning">🖨️ 列印簽到表 (print)</a>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // ★ 請貼上你的 Google Apps Script 網頁應用程式部署網址（結尾為 /exec）
+    const API_URL = "https://script.google.com/macros/s/AKfycbyv4aAMD5e1xUpMkvMn4iO0MejiIKFQZxhhAMXqlZp5SlNsiPYdd6yNzS0XxcO63znrGg/exec";
+
+    function showMsg(text, isError = false) {
+      const el = document.getElementById('msg');
+      el.style.color = isError ? '#e74c3c' : '#27ae60';
+      el.innerText = text;
+      setTimeout(() => { if (el.innerText === text) el.innerText = ''; }, 4000);
+    }
+
+    async function searchVoteCode() {
+      const keyword = document.getElementById('searchCodeInput').value.trim();
+      const box = document.getElementById('searchCodeResults');
+      if (!keyword) {
+        box.innerHTML = '<div style="color:#e67e22; font-size:13px;">請先輸入老師姓名或處室關鍵字！</div>';
+        return;
+      }
+      box.innerHTML = '<div style="color:#666; font-size:13px;">查詢中...</div>';
+
+      try {
+        const res = await fetch(`${API_URL}?action=adminSearchVoteCode&keyword=${encodeURIComponent(keyword)}`);
+        const json = await res.json();
+        const list = json.ok ? (json.data || []) : [];
+
+        if (list.length === 0) {
+          box.innerHTML = '<div style="color:#888; font-size:13px;">找不到符合條件的教師資料。</div>';
+          return;
+        }
+        box.innerHTML = list.map(item => `
+          <div class="code-result-item">
+            <div>
+              <strong>${item.name}</strong>
+              <span style="font-size:12px; color:#64748b; margin-left:6px;">${item.dept} / ${item.title}</span>
+              ${item.signTime ? `<div style="font-size:12px; color:#27ae60; margin-top:2px;">✅ 簽到時間：${item.signTime}</div>` : ''}
+            </div>
+            <div>
+              ${item.voteCode
+                ? `<span class="code-pill">${item.voteCode}</span>`
+                : `<span class="code-none">尚未簽到</span>`}
+            </div>
+          </div>
+        `).join('');
+      } catch (err) {
+        box.innerHTML = '<div style="color:#e74c3c; font-size:13px;">查詢失敗：' + err.message + '</div>';
+      }
+    }
+
+    async function loadAdminData() {
+      try {
+        const res = await fetch(`${API_URL}?action=getAdminData`);
+        const json = await res.json();
+        if (!json.ok) return;
+        const data = json.data || {};
+        document.getElementById('currentMeetingLabel').innerText = data.currentMeeting || '未設定';
+        renderProposals(data.proposals || []);
+      } catch (err) {
+        console.error('載入管理資料失敗:', err);
+      }
+    }
+
+    function renderProposals(list) {
+      const container = document.getElementById('propList');
+      if (list.length === 0) {
+        container.innerHTML = '<div style="color:#888; text-align:center; padding:12px;">目前尚無議案</div>';
+        return;
+      }
+      container.innerHTML = list.map(p => {
+        const isOpen = p.status !== '關閉';
+        return `
+          <div class="prop-item">
+            <div class="prop-info">
+              <div class="prop-id">${p.id} <span class="badge ${isOpen ? 'badge-open' : 'badge-closed'}">${isOpen ? '開放中' : '已關閉'}</span></div>
+              <div class="prop-title">${p.title}</div>
+            </div>
+            <button class="btn ${isOpen ? 'btn-danger' : 'btn-success'}" onclick="toggleStatus('${p.id}', '${isOpen ? '關閉' : '開放'}')">
+              ${isOpen ? '關閉投票' : '重新開放'}
+            </button>
+          </div>
+        `;
+      }).join('');
+    }
+
+    async function addProposal() {
+      const title = document.getElementById('newPropTitle').value.trim();
+      if (!title) { alert('請先輸入議案內容！'); return; }
+      try {
+        const res = await fetch(API_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify({ action: 'adminAddProposal', title: title })
+        });
+        const json = await res.json();
+        document.getElementById('newPropTitle').value = '';
+        showMsg(json.message || '新增完成', !json.success);
+        loadAdminData();
+      } catch (err) {
+        showMsg('新增失敗：' + err.message, true);
+      }
+    }
+
+    async function toggleStatus(pid, nextStatus) {
+      try {
+        const res = await fetch(API_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify({ action: 'adminToggleProposalStatus', proposalId: pid, nextStatus: nextStatus })
+        });
+        const json = await res.json();
+        showMsg(json.message || '狀態已更新', !json.success);
+        loadAdminData();
+      } catch (err) {
+        showMsg('更新失敗：' + err.message, true);
+      }
+    }
+
+    async function startNewMeeting() {
+      const newName = document.getElementById('newMeetingInput').value.trim();
+      if (!confirm('確定要封存目前所有簽到與投票紀錄，並清空開啟新會議嗎？')) return;
+      showMsg('封存與重置中，請稍候...');
+      try {
+        const res = await fetch(API_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify({ action: 'adminStartNewMeeting', newMeetingName: newName })
+        });
+        const json = await res.json();
+        document.getElementById('newMeetingInput').value = '';
+        showMsg(json.message || '已開啟新場次', !json.success);
+        loadAdminData();
+      } catch (err) {
+        showMsg('操作失敗：' + err.message, true);
+      }
+    }
+
+    window.onload = loadAdminData;
+  </script>
+</body>
+</html>

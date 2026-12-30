@@ -1,0 +1,477 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>現場大螢幕即時開票看板</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Microsoft JhengHei", "Segoe UI", Roboto, sans-serif;
+      background: radial-gradient(circle at 50% 0%, #172554 0%, #0b1120 55%, #060913 100%);
+      color: #f8fafc;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      padding: 18px 24px;
+      -webkit-font-smoothing: antialiased;
+      overflow-x: hidden;
+    }
+
+    /* ================= 左右 50 / 50 主版面 ================= */
+    .board-layout {
+      flex: 1;
+      display: flex;
+      gap: 22px;
+      align-items: stretch;
+      width: 100%;
+    }
+
+    /* 左欄 50%：現場 QR Code 專屬展示區 */
+    .left-pin-panel {
+      flex: 0 0 calc(50% - 11px);
+      max-width: calc(50% - 11px);
+      background: linear-gradient(165deg, rgba(30, 41, 59, 0.88) 0%, rgba(15, 23, 42, 0.96) 100%);
+      border: 2px solid rgba(250, 204, 21, 0.55);
+      border-radius: 28px;
+      padding: 24px 22px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      text-align: center;
+      position: relative;
+      overflow: hidden;
+      box-shadow: 0 12px 36px rgba(0, 0, 0, 0.45), inset 0 0 32px rgba(250, 204, 21, 0.08);
+    }
+    .left-pin-panel::before {
+      content: "";
+      position: absolute;
+      top: -80px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 340px;
+      height: 220px;
+      background: radial-gradient(ellipse at center, rgba(250, 204, 21, 0.18) 0%, transparent 70%);
+      pointer-events: none;
+    }
+    .pin-panel-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 1.05rem;
+      font-weight: 800;
+      color: #fde047;
+      background: rgba(202, 138, 4, 0.24);
+      border: 1.5px solid rgba(250, 204, 21, 0.5);
+      padding: 6px 18px;
+      border-radius: 999px;
+      margin-bottom: 14px;
+      letter-spacing: 1px;
+    }
+    .pin-panel-title {
+      font-size: 1.6rem;
+      font-weight: 900;
+      color: #f8fafc;
+      letter-spacing: 1px;
+      margin-bottom: 16px;
+    }
+    .qr-box {
+      background: #ffffff;
+      padding: 16px;
+      border-radius: 22px;
+      display: inline-flex;
+      justify-content: center;
+      align-items: center;
+      margin-bottom: 18px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+      max-width: 92%;
+    }
+    .qr-box img, .qr-box canvas { display: block; max-width: 100%; height: auto !important; }
+    .pin-panel-hint {
+      font-size: 1.15rem;
+      font-weight: 700;
+      color: #cbd5e1;
+      line-height: 1.6;
+      background: rgba(30, 41, 59, 0.72);
+      border: 1px solid rgba(148, 163, 184, 0.25);
+      border-radius: 16px;
+      padding: 14px 18px;
+      width: 100%;
+    }
+    .pin-panel-hint strong { color: #7dd3fc; }
+    .pin-panel-closed-state {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 14px;
+      color: #fda4af;
+    }
+    .pin-panel-closed-icon { font-size: 3.4rem; }
+    .pin-panel-closed-title { font-size: 1.65rem; font-weight: 900; }
+    .pin-panel-closed-desc { font-size: 1.05rem; color: #94a3b8; line-height: 1.5; }
+
+    /* 右欄 50%：狀態列 + 議案分頁 + 數字主舞台 */
+    .right-board-panel {
+      flex: 0 0 calc(50% - 11px);
+      max-width: calc(50% - 11px);
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+    }
+    .top-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      min-height: 46px;
+      margin-bottom: 12px;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .status-group { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .status-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 16px;
+      border-radius: 999px;
+      font-size: 0.92rem;
+      font-weight: 800;
+      white-space: nowrap;
+    }
+    .status-open { background: rgba(16, 185, 129, 0.16); color: #6ee7b7; border: 1.5px solid rgba(52, 211, 153, 0.5); }
+    .status-closed { background: rgba(244, 63, 94, 0.16); color: #fda4af; border: 1.5px solid rgba(251, 113, 133, 0.5); }
+    .pulse-dot { width: 10px; height: 10px; border-radius: 50%; background: #34d399; box-shadow: 0 0 8px #34d399; }
+    .total-pill {
+      font-size: 1.05rem;
+      font-weight: 800;
+      color: #e2e8f0;
+      background: rgba(30, 41, 59, 0.85);
+      border: 1.5px solid rgba(125, 211, 252, 0.45);
+      padding: 6px 18px;
+      border-radius: 999px;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+    .total-pill strong { color: #fde047; font-size: 1.4rem; font-weight: 900; margin: 0 4px; }
+    .update-time { color: #94a3b8; font-size: 0.88rem; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+    /* 議案切換分頁 */
+    .poll-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+    .tab-btn {
+      background: rgba(30, 41, 59, 0.7);
+      color: #cbd5e1;
+      border: 1.5px solid rgba(148, 163, 184, 0.25);
+      padding: 6px 14px;
+      border-radius: 10px;
+      font-size: 0.9rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .tab-btn:hover { background: rgba(51, 65, 85, 0.85); border-color: #38bdf8; color: #fff; }
+    .tab-btn.active { background: linear-gradient(135deg, #2563eb, #0284c7); border-color: #7dd3fc; color: #fff; }
+    .tab-status-closed { font-size: 0.8rem; color: #fda4af; margin-left: 4px; }
+    .tab-status-open { font-size: 0.8rem; color: #6ee7b7; margin-left: 4px; }
+
+    /* 主舞台卡片 */
+    .main-card {
+      flex: 1;
+      background: linear-gradient(180deg, rgba(15, 23, 42, 0.82) 0%, rgba(15, 23, 42, 0.94) 100%);
+      border: 1px solid rgba(186, 230, 253, 0.22);
+      border-radius: 28px;
+      padding: 20px 26px 22px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      position: relative;
+      overflow: hidden;
+    }
+    .poll-header { text-align: center; margin-bottom: 12px; z-index: 2; }
+    .poll-meta {
+      display: inline-block;
+      font-size: 0.88rem;
+      font-weight: 800;
+      color: #bae6fd;
+      background: rgba(56, 189, 248, 0.12);
+      border: 1px solid rgba(56, 189, 248, 0.28);
+      padding: 4px 15px;
+      border-radius: 999px;
+      margin-bottom: 8px;
+    }
+    .poll-title { font-size: 2.1rem; font-weight: 900; line-height: 1.28; color: #f8fafc; }
+
+    /* 簡潔數字模式 */
+    .visual-stage {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      min-height: 400px;
+      width: 100%;
+    }
+    .numbers-grid {
+      flex: 1;
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 20px;
+      align-content: center;
+      width: 100%;
+      margin: auto 0;
+    }
+    .number-card {
+      background: rgba(30, 41, 59, 0.78);
+      border: 2px solid rgba(148, 163, 184, 0.28);
+      border-radius: 24px;
+      padding: 28px 20px;
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      gap: 10px;
+    }
+    .number-card.is-leader {
+      border-color: #facc15;
+      background: rgba(30, 41, 59, 0.95);
+      box-shadow: 0 0 24px rgba(250, 204, 21, 0.16);
+    }
+    .number-card-title { font-size: 1.75rem; font-weight: 800; color: #e2e8f0; }
+    .number-card-count { font-size: 5rem; font-weight: 900; line-height: 1; color: #fde047; font-variant-numeric: tabular-nums; }
+    .number-card-pct { font-size: 1.6rem; font-weight: 800; color: #7dd3fc; font-variant-numeric: tabular-nums; }
+
+    .scale-bottom-bar { display: flex; align-items: center; justify-content: center; margin-top: 12px; min-height: 46px; }
+    .scale-footer-hint {
+      font-size: 1.12rem;
+      font-weight: 800;
+      color: #e2e8f0;
+      background: rgba(30, 41, 59, 0.85);
+      border: 1.5px solid rgba(148, 163, 184, 0.3);
+      padding: 8px 22px;
+      border-radius: 999px;
+      font-variant-numeric: tabular-nums;
+    }
+    .empty-state { text-align: center; margin: auto; font-size: 1.6rem; font-weight: 800; color: #94a3b8; }
+
+    /* 窄螢幕自適應 */
+    @media (max-width: 1024px) {
+      body { padding: 12px 14px; }
+      .board-layout { flex-direction: column; }
+      .left-pin-panel, .right-board-panel { flex: none; max-width: 100%; width: 100%; }
+      .main-card { padding: 16px 14px; border-radius: 18px; }
+      .poll-title { font-size: 1.65rem; }
+      .visual-stage { min-height: 300px; }
+      .number-card-count { font-size: 3.8rem; }
+    }
+  </style>
+</head>
+<body>
+
+  <div class="board-layout">
+    <!-- 左欄 50%：動態簽到 QR Code 專區 -->
+    <aside class="left-pin-panel">
+      <div id="pinActiveBlock" style="width:100%;">
+        <div class="pin-panel-badge">📱 現場掃描簽到</div>
+        <div class="pin-panel-title">請掃描 QR Code 進行簽到</div>
+        <div class="qr-box" id="qrBox">
+          <div id="voteQrCode"></div>
+        </div>
+        <div id="qrTimerHint" style="color:#fde047; font-size:1.5rem; font-weight:800; margin-bottom:16px;">
+          ⏱️ QR Code 將於 <span id="qrCountdown" style="font-size:2.4rem; font-weight:900; color:#fff; background:rgba(202,138,4,0.45); border:2px solid #facc15; border-radius:12px; padding:2px 14px; margin:0 6px; font-variant-numeric:tabular-nums;">90</span> 秒後自動更新
+        </div>
+        <div class="pin-panel-hint">
+          掃描上方 <strong>QR Code</strong> 手寫簽到取得 3碼驗證碼，即可在右側參與表決
+        </div>
+      </div>
+
+      <div id="pinClosedBlock" class="pin-panel-closed-state" style="display:none;">
+        <div class="pin-panel-closed-icon">🔒</div>
+        <div class="pin-panel-closed-title">本案投票已截止</div>
+        <div class="pin-panel-closed-desc">右側顯示本案最終統計結果</div>
+      </div>
+    </aside>
+
+    <!-- 右欄 50%：即時開票主畫面 -->
+    <main class="right-board-panel">
+      <div class="top-bar">
+        <div class="status-group">
+          <div id="statusBadge" class="status-badge status-open">
+            <span class="pulse-dot" id="pulseDot"></span>
+            <span id="statusText">載入投票資料中...</span>
+          </div>
+          <div class="total-pill">已投票 <strong id="topTotalNum">0</strong> 人</div>
+        </div>
+        <span class="update-time" id="updateTime">正在連線...</span>
+      </div>
+
+      <div class="poll-tabs" id="pollTabs" style="display:none;"></div>
+
+      <div class="main-card" id="mainCard">
+        <div class="empty-state">正在連線至即時開票伺服器...</div>
+      </div>
+    </main>
+  </div>
+
+  <script>
+    // ★ 請貼上你的 Google Apps Script 網頁應用程式部署網址（結尾為 /exec）
+    const API_URL = "https://script.google.com/macros/s/AKfycbyv4aAMD5e1xUpMkvMn4iO0MejiIKFQZxhhAMXqlZp5SlNsiPYdd6yNzS0XxcO63znrGg/exec";
+    // ★ 你的 GitHub Pages 簽到表網址
+    const SIGN_PAGE_URL = "https://3bear-prog.github.io/chjh-meeting/index.html";
+
+    const QR_REFRESH_SECONDS = 90; // 與程式碼.gs 90秒一致
+    let qrCountdownSec = QR_REFRESH_SECONDS;
+    let selectedPollId = '';
+    let proposalsCache = [];
+
+    // 1. 動態更新左側 QR Code（呼叫 GAS API 取得新 token，並組合成 GitHub Pages 網址）
+    async function fetchNewQr() {
+      try {
+        const res = await fetch(`${API_URL}?action=refreshQrToken`);
+        const json = await res.json();
+        if (!json.ok || !json.data || !json.data.token) return;
+
+        const targetUrl = `${SIGN_PAGE_URL}?token=${encodeURIComponent(json.data.token)}`;
+        const container = document.getElementById('voteQrCode');
+        container.innerHTML = '';
+        new QRCode(container, {
+          text: targetUrl,
+          width: 320,
+          height: 320,
+          colorDark: '#0f172a',
+          colorLight: '#ffffff',
+          correctLevel: QRCode.CorrectLevel.M
+        });
+        qrCountdownSec = QR_REFRESH_SECONDS;
+        document.getElementById('qrCountdown').textContent = qrCountdownSec;
+      } catch (err) {
+        console.error('更新 QR Code 失敗:', err);
+      }
+    }
+
+    function startQrLoop() {
+      fetchNewQr();
+      setInterval(() => {
+        if (document.hidden) return;
+        qrCountdownSec--;
+        if (qrCountdownSec <= 0) {
+          fetchNewQr();
+        } else {
+          document.getElementById('qrCountdown').textContent = qrCountdownSec;
+        }
+      }, 1000);
+    }
+
+    // 2. 讀取所有議案即時開票
+    async function fetchBoardData() {
+      try {
+        const res = await fetch(`${API_URL}?action=getAllVoteResults`);
+        const json = await res.json();
+        if (!json.ok) return;
+        proposalsCache = json.data || [];
+        renderBoard(proposalsCache);
+      } catch (err) {
+        console.error('讀取開票資料失敗:', err);
+      }
+    }
+
+    function renderBoard(list) {
+      const elTabs = document.getElementById('pollTabs');
+      const elMain = document.getElementById('mainCard');
+      const elStatusText = document.getElementById('statusText');
+      const elBadge = document.getElementById('statusBadge');
+      const elPulse = document.getElementById('pulseDot');
+      const elTime = document.getElementById('updateTime');
+      const elTopTotal = document.getElementById('topTotalNum');
+
+      if (!list || list.length === 0) {
+        elStatusText.textContent = '尚無議案資料';
+        elTabs.style.display = 'none';
+        elMain.innerHTML = '<div class="empty-state">請先在試算表的「議案設定」工作表新增議案</div>';
+        return;
+      }
+
+      if (!selectedPollId || !list.some(p => p.id === selectedPollId)) {
+        selectedPollId = list[0].id;
+      }
+
+      elTabs.style.display = 'flex';
+      elTabs.innerHTML = list.map(p => {
+        const active = p.id === selectedPollId ? ' active' : '';
+        const isClosed = p.status === '關閉';
+        const tag = isClosed
+          ? '<span class="tab-status-closed">[已關閉]</span>'
+          : '<span class="tab-status-open">[進行中]</span>';
+        return `<button class="tab-btn${active}" onclick="switchPoll('${p.id}')">${escapeHtml(p.title)}${tag}</button>`;
+      }).join('');
+
+      const cur = list.find(p => p.id === selectedPollId);
+      const isClosed = cur.status === '關閉';
+      const nowStr = new Date().toLocaleTimeString('zh-TW', { hour12: false });
+
+      if (isClosed) {
+        elBadge.className = 'status-badge status-closed';
+        elPulse.style.display = 'none';
+        elStatusText.textContent = '投票已截止（最終結果）';
+        elTime.textContent = `最終統計：${nowStr}`;
+      } else {
+        elBadge.className = 'status-badge status-open';
+        elPulse.style.display = 'inline-block';
+        elStatusText.textContent = '現場即時投票中';
+        elTime.textContent = `最後更新：${nowStr}`;
+      }
+
+      elTopTotal.textContent = cur.total || 0;
+
+      const options = ['同意', '不同意', '無意見'];
+      const maxCnt = Math.max(...options.map(k => cur[k] || 0));
+      const total = cur.total || 0;
+
+      const cardsHtml = options.map(opt => {
+        const cnt = cur[opt] || 0;
+        const pct = total > 0 ? Math.round((cnt / total) * 100) : 0;
+        const leaderClass = (maxCnt > 0 && cnt === maxCnt) ? ' is-leader' : '';
+        return `
+          <div class="number-card${leaderClass}">
+            <div class="number-card-title">${opt}</div>
+            <div class="number-card-count">${cnt}</div>
+            <div class="number-card-pct">${pct}%</div>
+          </div>
+        `;
+      }).join('');
+
+      elMain.innerHTML = `
+        <div class="poll-header">
+          <div class="poll-meta">議案編號 ${escapeHtml(cur.id)}</div>
+          <div class="poll-title">${escapeHtml(cur.title)}</div>
+        </div>
+        <div class="visual-stage">
+          <div class="numbers-grid">${cardsHtml}</div>
+          <div class="scale-bottom-bar">
+            <div class="scale-footer-hint">總投票人數：${total} 人</div>
+          </div>
+        </div>
+      `;
+    }
+
+    function switchPoll(pid) {
+      selectedPollId = pid;
+      renderBoard(proposalsCache);
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    window.onload = () => {
+      startQrLoop();
+      fetchBoardData();
+      setInterval(fetchBoardData, 2000); // 每 2 秒即時更新開票數字
+    };
+  </script>
+</body>
+</html>
