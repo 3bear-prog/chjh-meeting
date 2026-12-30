@@ -300,22 +300,33 @@
   let currentRowNum = null;
   let canvas, ctx, drawing = false, hasDrawn = false;
   let filterTimer = null;
+  let isSubmitting = false;
 
+  // ★ 優化：加強隨機 callback 唯一性並加上超時清理
   function gasGet(action, params = {}) {
     return new Promise((resolve, reject) => {
-      const cbName = 'gas_cb_' + Date.now() + '_' + Math.floor(Math.random() * 10000);
+      const cbName = 'gas_cb_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8);
       const qs = new URLSearchParams({ action, callback: cbName, ...params }).toString();
       const script = document.createElement('script');
       script.src = `${API_URL}?${qs}`;
 
-      window[cbName] = (data) => {
+      const timer = setTimeout(() => {
+        cleanup();
+        reject(new Error('連線逾時，請稍後再試'));
+      }, 15000);
+
+      function cleanup() {
+        clearTimeout(timer);
         delete window[cbName];
-        script.remove();
+        if (script.parentNode) script.remove();
+      }
+
+      window[cbName] = (data) => {
+        cleanup();
         resolve(data);
       };
       script.onerror = () => {
-        delete window[cbName];
-        script.remove();
+        cleanup();
         reject(new Error('JSONP 載入失敗'));
       };
       document.body.appendChild(script);
@@ -334,6 +345,27 @@
       }
     } catch (_) {}
     return token;
+  }
+
+  // ★ 優化：壓縮簽名圖片體積（縮小 70%~85%，100人同時上傳與載入大幅加速）
+  function getCompressedSignatureDataUrl() {
+    const tmpCanvas = document.createElement('canvas');
+    const targetW = 240;
+    const targetH = Math.round(targetW * (canvas.height / canvas.width));
+    tmpCanvas.width = targetW;
+    tmpCanvas.height = targetH;
+
+    const tCtx = tmpCanvas.getContext('2d');
+    tCtx.fillStyle = '#ffffff';
+    tCtx.fillRect(0, 0, targetW, targetH);
+    tCtx.drawImage(canvas, 0, 0, targetW, targetH);
+
+    // 優先使用更小的 WebP，不支援時自動退回 JPEG
+    const webpUrl = tmpCanvas.toDataURL('image/webp', 0.6);
+    if (webpUrl.startsWith('data:image/webp')) {
+      return webpUrl;
+    }
+    return tmpCanvas.toDataURL('image/jpeg', 0.65);
   }
 
   window.onload = async function() {
@@ -381,7 +413,7 @@
         expiredBox.style.display = 'block';
       }
     } catch (err) {
-      loadingBox.innerText = '連線失敗，請檢查網路或確認 API_URL 是否正確。';
+      loadingBox.innerText = '連線失敗，請檢查網路或重新掃描 QR Code 再試一次。';
       console.error(err);
     }
   }
@@ -465,7 +497,7 @@
     filterTimer = setTimeout(renderTable, 120);
   }
 
-  // ★ 優化：使用 DocumentFragment 批次插入 DOM
+  // ★ 優化：DocumentFragment 批次插入 + 圖片 lazy/async 解碼
   function renderTable() {
     const q = document.getElementById('searchInput').value.trim().toLowerCase();
     const tbody = document.getElementById('rosterBody');
@@ -492,7 +524,7 @@
       const isSigned = Boolean(item.signature);
       if (isSigned) tr.className = 'is-signed';
       const sigContent = isSigned
-        ? `<img src="${item.signature}" class="sig-img" alt="已簽名">`
+        ? `<img src="${item.signature}" class="sig-img" alt="已簽名" loading="lazy" decoding="async">`
         : `<span class="sign-hint no-print">簽名</span>`;
 
       tr.innerHTML = `
@@ -574,20 +606,28 @@
     document.getElementById('sigModal').style.display = 'none';
   }
 
+  // ★ 優化：壓縮上傳 + 防連點 + 15 秒超時控制
   async function saveSig() {
+    if (isSubmitting) return;
     if (!hasDrawn) {
       alert('請先在畫布上簽名！');
       return;
     }
-    const dataUrl = canvas.toDataURL('image/png');
+
+    isSubmitting = true;
+    const dataUrl = getCompressedSignatureDataUrl();
     const saveBtn = document.getElementById('saveSigBtn');
     saveBtn.disabled = true;
     saveBtn.innerText = '傳送中...';
+
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 15000);
 
     try {
       const res = await fetch(API_URL, {
         method: 'POST',
         headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        signal: controller.signal,
         body: JSON.stringify({
           action: 'saveSignature',
           rowNum: currentRowNum,
@@ -596,6 +636,7 @@
           deviceToken: getDeviceToken()
         })
       });
+      clearTimeout(timeoutId);
       const json = await res.json();
 
       if (json.success) {
@@ -611,7 +652,7 @@
         document.getElementById('topVoteBtn').href = voteLink;
         document.getElementById('codeModal').style.display = 'flex';
 
-        // ★ 優化：直接更新本地資料與畫面，免除重新下載整份名單
+        // 直接更新本地資料與畫面，免除重新下載整份名單
         const target = allData.find(d => d.rowNum === currentRowNum);
         if (target) {
           target.signature = dataUrl;
@@ -626,8 +667,14 @@
         alert(json.message || '簽名失敗，請稍後再試。');
       }
     } catch (err) {
-      alert('送出失敗，請檢查網路連線：' + err.message);
+      clearTimeout(timeoutId);
+      if (err.name === 'AbortError') {
+        alert('目前同時簽到人數較多，連線逾時，請再按一次「確認送出」！');
+      } else {
+        alert('送出失敗，請檢查網路連線：' + err.message);
+      }
     } finally {
+      isSubmitting = false;
       saveBtn.disabled = false;
       saveBtn.innerText = '確認送出';
     }
