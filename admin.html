@@ -12,7 +12,7 @@
     h2 { margin: 0 0 12px; color: #1a5276; font-size: 20px; border-bottom: 2px solid #eaf2f8; padding-bottom: 8px; }
     .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
     input[type="text"], select { padding: 10px 12px; border: 1.5px solid #cbd5e1; border-radius: 8px; font-size: 15px; background: #fff; }
-    input[type="text"] { flex: 1; min-width: 200px; }
+    input[type="text"] { flex: 1; min-width: 180px; }
     .btn { padding: 10px 16px; border: none; border-radius: 8px; font-size: 14px; font-weight: bold; cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; justify-content: center; }
     .btn:disabled { opacity: 0.6; cursor: not-allowed; }
     .btn-primary { background: #2980b9; color: #fff; }
@@ -21,18 +21,28 @@
     .btn-warning { background: #e67e22; color: #fff; }
     .btn-dark { background: #34495e; color: #fff; }
     .btn-info { background: #8e44ad; color: #fff; }
+    .btn-sm { padding: 6px 10px; font-size: 13px; }
     .prop-item { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 12px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; margin-top: 8px; flex-wrap: wrap; }
     .prop-info { flex: 1; min-width: 200px; }
     .prop-actions { display: flex; gap: 8px; flex-wrap: wrap; }
     .prop-id { font-size: 12px; color: #64748b; font-weight: bold; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
     .prop-title { font-size: 16px; font-weight: bold; margin-top: 4px; }
+    .prop-opts-preview { margin-top: 6px; font-size: 12px; color: #475569; line-height: 1.5; background: #eef2f6; padding: 6px 10px; border-radius: 6px; }
     .badge { padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: bold; }
     .badge-open { background: #d5f5e3; color: #1e8449; }
     .badge-closed { background: #fadbd8; color: #c0392b; }
     .badge-default { background: #e2e8f0; color: #334155; }
     .badge-plan { background: #ebdef0; color: #6c3483; }
+    .badge-custom { background: #d6eaf8; color: #1b4f72; }
     #msg { text-align: center; font-weight: bold; min-height: 22px; color: #27ae60; }
     .quick-links { display: flex; gap: 10px; flex-wrap: wrap; }
+
+    /* 自訂選項編輯區 */
+    .custom-opts-box { display: none; background: #f8fafc; border: 1.5px dashed #94a3b8; border-radius: 10px; padding: 12px; margin-bottom: 12px; }
+    .custom-opts-header { font-size: 13px; font-weight: bold; color: #334155; margin-bottom: 8px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 6px; }
+    .custom-opt-row { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; flex-wrap: wrap; }
+    .custom-opt-row .opt-label-input { flex: 1; min-width: 140px; }
+    .custom-opt-row .opt-desc-input { flex: 2; min-width: 200px; }
 
     /* 查詢驗證碼結果樣式 */
     .code-result-item { display: flex; justify-content: space-between; align-items: center; padding: 10px 12px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; margin-top: 8px; }
@@ -72,14 +82,25 @@
     <!-- 3. 議案即時管理 -->
     <div class="card">
       <h2>🗳️ 議案即時管理</h2>
-      <div class="row" style="margin-bottom:12px;">
+      <div class="row" style="margin-bottom:10px;">
         <input type="text" id="newPropTitle" placeholder="輸入新議案內容（例：議案四：校慶補假討論）" onkeydown="if(event.key==='Enter') addProposal()">
-        <select id="newPropMode" title="選擇投票模式">
+        <select id="newPropMode" title="選擇投票模式" onchange="onNewPropModeChange()">
           <option value="default">同意 / 不同意 / 無意見</option>
           <option value="plan">方案一 / 方案二 / 方案三</option>
+          <option value="custom">自訂選項數量與說明</option>
         </select>
         <button class="btn btn-success" id="addPropBtn" onclick="addProposal()">＋ 新增議案</button>
       </div>
+
+      <!-- 自訂選項數量與說明編輯區 -->
+      <div class="custom-opts-box" id="customOptsBox">
+        <div class="custom-opts-header">
+          <span>自訂投票選項（說明可留空，有幾個就顯示幾個）</span>
+          <button type="button" class="btn btn-primary btn-sm" onclick="addCustomOptionRow()">＋ 新增選項</button>
+        </div>
+        <div id="customOptsList"></div>
+      </div>
+
       <div id="propList">議案載入中...</div>
     </div>
 
@@ -100,6 +121,58 @@
     let proposalsCache = [];
     let msgTimer = null;
     const searchCache = new Map();
+
+    // ================= 自訂選項列管理 =================
+    function onNewPropModeChange() {
+      const mode = document.getElementById('newPropMode').value;
+      const box = document.getElementById('customOptsBox');
+      const list = document.getElementById('customOptsList');
+      if (mode === 'custom') {
+        box.style.display = 'block';
+        if (list.children.length === 0) {
+          addCustomOptionRow('方案一', '');
+          addCustomOptionRow('方案二', '');
+        }
+      } else {
+        box.style.display = 'none';
+      }
+    }
+
+    function addCustomOptionRow(labelVal = '', descVal = '') {
+      const list = document.getElementById('customOptsList');
+      const row = document.createElement('div');
+      row.className = 'custom-opt-row';
+      row.innerHTML = `
+        <input type="text" class="opt-label-input" placeholder="選項名稱（例：方案A）" value="${escapeAttr(labelVal)}">
+        <input type="text" class="opt-desc-input" placeholder="選項說明（選填）" value="${escapeAttr(descVal)}">
+        <button type="button" class="btn btn-danger btn-sm" onclick="removeCustomOptionRow(this)">刪除</button>
+      `;
+      list.appendChild(row);
+    }
+
+    function removeCustomOptionRow(btn) {
+      const list = document.getElementById('customOptsList');
+      if (list.children.length <= 2) {
+        alert('自訂選項至少需要保留 2 個選項！');
+        return;
+      }
+      btn.parentElement.remove();
+    }
+
+    function collectCustomOptions() {
+      const rows = document.querySelectorAll('#customOptsList .custom-opt-row');
+      const opts = [];
+      rows.forEach(r => {
+        const label = r.querySelector('.opt-label-input').value.trim();
+        const desc = r.querySelector('.opt-desc-input').value.trim();
+        if (label) opts.push({ label, desc });
+      });
+      return opts;
+    }
+
+    function escapeAttr(str) {
+      return String(str || '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    }
 
     // JSONP 讀取工具（含 15 秒逾時保護，避免卡住）
     function gasGet(action, params = {}) {
@@ -225,7 +298,13 @@
       container.innerHTML = list.map(p => {
         const isOpen = p.status !== '關閉';
         const isPlan = p.mode === 'plan';
+        const hasOpts = Array.isArray(p.options) && p.options.length > 0;
         const nextMode = isPlan ? 'default' : 'plan';
+
+        const optsPreview = hasOpts
+          ? `<div class="prop-opts-preview">${p.options.map((o, i) => `${i + 1}. <strong>${escapeAttr(o.label)}</strong>${o.desc ? `：${escapeAttr(o.desc)}` : ''}`).join('<br>')}</div>`
+          : '';
+
         return `
           <div class="prop-item" id="prop-${p.id}">
             <div class="prop-info">
@@ -233,8 +312,10 @@
                 <span>${p.id}</span>
                 <span class="badge ${isOpen ? 'badge-open' : 'badge-closed'}">${isOpen ? '開放中' : '已關閉'}</span>
                 <span class="badge ${isPlan ? 'badge-plan' : 'badge-default'}">${isPlan ? '方案一 / 二 / 三' : '同意 / 不同意 / 無意見'}</span>
+                ${hasOpts ? `<span class="badge badge-custom">共 ${p.options.length} 個選項</span>` : ''}
               </div>
               <div class="prop-title">${p.title}</div>
+              ${optsPreview}
             </div>
             <div class="prop-actions">
               <button class="btn btn-info" onclick="toggleMode('${p.id}', '${nextMode}')">
@@ -254,14 +335,34 @@
       const modeSelect = document.getElementById('newPropMode');
       const btn = document.getElementById('addPropBtn');
       const title = input.value.trim();
-      const mode = modeSelect.value;
+      const selectedMode = modeSelect.value;
+
       if (!title) { alert('請先輸入議案內容！'); return; }
+
+      let mode = selectedMode === 'custom' ? 'default' : selectedMode;
+      let options = null;
+
+      if (selectedMode === 'custom') {
+        options = collectCustomOptions();
+        if (options.length < 2) {
+          alert('請至少填寫 2 個有效的選項名稱！');
+          return;
+        }
+      }
 
       btn.disabled = true;
       btn.textContent = '新增中...';
       try {
-        const json = await gasPost({ action: 'adminAddProposal', title, mode });
+        const payload = { action: 'adminAddProposal', title, mode };
+        if (options) payload.options = options;
+
+        const json = await gasPost(payload);
         input.value = '';
+        if (selectedMode === 'custom') {
+          document.getElementById('customOptsList').innerHTML = '';
+          addCustomOptionRow('', '');
+          addCustomOptionRow('', '');
+        }
         showMsg(json.message || '新增完成', !json.success);
         // 若成功直接重抓最新議案編號
         if (json.success) loadAdminData();
@@ -299,7 +400,7 @@
       }
     }
 
-    // ★ 新增：切換議案的投票模式（樂觀更新）
+    // ★ 切換議案的投票模式（樂觀更新）
     async function toggleMode(pid, nextMode) {
       const idx = proposalsCache.findIndex(p => String(p.id) === String(pid));
       const oldMode = idx !== -1 ? proposalsCache[idx].mode : 'default';

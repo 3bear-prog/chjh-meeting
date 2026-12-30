@@ -224,13 +224,13 @@
       background: rgba(30, 41, 59, 0.78);
       border: 2px solid rgba(148, 163, 184, 0.28);
       border-radius: 24px;
-      padding: 28px 20px;
+      padding: 24px 18px;
       text-align: center;
       display: flex;
       flex-direction: column;
       justify-content: center;
       align-items: center;
-      gap: 10px;
+      gap: 8px;
     }
     .number-card.is-leader {
       border-color: #facc15;
@@ -238,7 +238,8 @@
       box-shadow: 0 0 24px rgba(250, 204, 21, 0.16);
     }
     .number-card-title { font-size: 1.75rem; font-weight: 800; color: #e2e8f0; }
-    .number-card-count { font-size: 5rem; font-weight: 900; line-height: 1; color: #fde047; font-variant-numeric: tabular-nums; }
+    .number-card-desc { font-size: 0.98rem; font-weight: 500; color: #cbd5e1; line-height: 1.4; max-width: 100%; word-break: break-word; }
+    .number-card-count { font-size: 5rem; font-weight: 900; line-height: 1; color: #fde047; font-variant-numeric: tabular-nums; margin-top: 4px; }
     .number-card-pct { font-size: 1.6rem; font-weight: 800; color: #7dd3fc; font-variant-numeric: tabular-nums; }
 
     .scale-bottom-bar { display: flex; align-items: center; justify-content: center; margin-top: 12px; min-height: 46px; }
@@ -323,6 +324,24 @@
     let qrCountdownSec = QR_REFRESH_SECONDS;
     let selectedPollId = '';
     let proposalsCache = [];
+
+    // ★ 依後端回傳的 options（含 label 與 desc）或 mode 取得動態選項清單
+    function getBoardOptions(cur) {
+      if (cur && Array.isArray(cur.options) && cur.options.length > 0) {
+        return cur.options.map(item => {
+          if (item && typeof item === 'object') {
+            return {
+              label: String(item.label ?? item.name ?? '').trim(),
+              desc: String(item.desc ?? item.description ?? '').trim()
+            };
+          }
+          return { label: String(item).trim(), desc: '' };
+        }).filter(o => o.label !== '');
+      }
+      const isPlan = cur && (cur.mode === 'plan' || cur.type === 'plan' || cur.mode === '方案' || cur.type === '方案');
+      const fallback = isPlan ? ['方案一', '方案二', '方案三'] : ['同意', '不同意', '無意見'];
+      return fallback.map(label => ({ label, desc: '' }));
+    }
 
     // ★ 無視 CORS 限制的 JSONP 讀取工具
     function gasGet(action, params = {}) {
@@ -443,21 +462,22 @@
 
       elTopTotal.textContent = cur.total || 0;
 
-      // ★ 依後端回傳的 mode 動態切換顯示「方案一/二/三」或「同意/不同意/無意見」
-      const options = (cur.mode === 'plan' || cur.type === 'plan' || cur.mode === '方案' || cur.type === '方案')
-        ? ['方案一', '方案二', '方案三']
-        : ['同意', '不同意', '無意見'];
-
-      const maxCnt = Math.max(...options.map(k => cur[k] || 0));
+      // ★ 動態取得選項與說明（有幾個就顯示幾個）
+      const options = getBoardOptions(cur);
+      const maxCnt = Math.max(0, ...options.map(o => cur[o.label] || 0));
       const total = cur.total || 0;
 
       const cardsHtml = options.map(opt => {
-        const cnt = cur[opt] || 0;
+        const cnt = cur[opt.label] || 0;
         const pct = total > 0 ? Math.round((cnt / total) * 100) : 0;
         const leaderClass = (maxCnt > 0 && cnt === maxCnt) ? ' is-leader' : '';
+        const descHtml = opt.desc
+          ? `<div class="number-card-desc">${escapeHtml(opt.desc)}</div>`
+          : '';
         return `
           <div class="number-card${leaderClass}">
-            <div class="number-card-title">${opt}</div>
+            <div class="number-card-title">${escapeHtml(opt.label)}</div>
+            ${descHtml}
             <div class="number-card-count">${cnt}</div>
             <div class="number-card-pct">${pct}%</div>
           </div>
