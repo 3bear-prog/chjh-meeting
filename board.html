@@ -321,7 +321,8 @@
     const SIGN_PAGE_URL = "https://3bear-prog.github.io/chjh-meeting/index.html";
 
     const QR_REFRESH_SECONDS = 120; // 與程式碼.gs 120秒一致
-    let qrCountdownSec = QR_REFRESH_SECONDS;
+    let qrExpiryTime = 0;           // 改記錄「真實的過期時間戳記」
+    let isFetchingQr = false;
     let selectedPollId = '';
     let proposalsCache = [];
 
@@ -365,8 +366,10 @@
       });
     }
 
-    // 1. 動態更新左側 QR Code（改用 gasGet）
+    // 1. 動態更新左側 QR Code（改用真實過期時間）
     async function fetchNewQr() {
+      if (isFetchingQr) return;
+      isFetchingQr = true;
       try {
         const json = await gasGet('refreshQrToken');
         if (!json.ok || !json.data || !json.data.token) return;
@@ -382,24 +385,37 @@
           colorLight: '#ffffff',
           correctLevel: QRCode.CorrectLevel.M
         });
-        qrCountdownSec = QR_REFRESH_SECONDS;
-        document.getElementById('qrCountdown').textContent = qrCountdownSec;
+
+        qrExpiryTime = json.data.expiry || (Date.now() + QR_REFRESH_SECONDS * 1000);
+        updateQrCountdownUI();
       } catch (err) {
         console.error('更新 QR Code 失敗:', err);
+      } finally {
+        isFetchingQr = false;
+      }
+    }
+
+    // 依真實時間計算剩餘秒數
+    function updateQrCountdownUI() {
+      const remainSec = Math.ceil((qrExpiryTime - Date.now()) / 1000);
+      if (remainSec <= 0) {
+        document.getElementById('qrCountdown').textContent = '0';
+        fetchNewQr();
+      } else {
+        document.getElementById('qrCountdown').textContent = remainSec;
       }
     }
 
     function startQrLoop() {
       fetchNewQr();
-      setInterval(() => {
-        if (document.hidden) return;
-        qrCountdownSec--;
-        if (qrCountdownSec <= 0) {
-          fetchNewQr();
-        } else {
-          document.getElementById('qrCountdown').textContent = qrCountdownSec;
+      setInterval(updateQrCountdownUI, 1000);
+
+      // ★ 關鍵：只要從別的視窗/分頁切回來，立刻核對是否過期
+      document.addEventListener('visibilitychange', () => {
+        if (!document.hidden) {
+          updateQrCountdownUI();
         }
-      }, 1000);
+      });
     }
 
     // 2. 讀取所有議案即時開票（改用 gasGet）
