@@ -314,7 +314,7 @@
   </div>
 
   <script>
-    // ★ 請貼上你的 Google Apps Script 網頁應用程式部署網址（結尾為 /exec）
+    // ★ 你的 Google Apps Script 網頁應用程式部署網址（結尾為 /exec）
     const API_URL = "https://script.google.com/macros/s/AKfycbyv4aAMD5e1xUpMkvMn4iO0MejiIKFQZxhhAMXqlZp5SlNsiPYdd6yNzS0XxcO63znrGg/exec";
     // ★ 你的 GitHub Pages 簽到表網址
     const SIGN_PAGE_URL = "https://3bear-prog.github.io/chjh-meeting/index.html";
@@ -324,11 +324,32 @@
     let selectedPollId = '';
     let proposalsCache = [];
 
-    // 1. 動態更新左側 QR Code（呼叫 GAS API 取得新 token，並組合成 GitHub Pages 網址）
+    // ★ 無視 CORS 限制的 JSONP 讀取工具
+    function gasGet(action, params = {}) {
+      return new Promise((resolve, reject) => {
+        const cbName = 'gas_cb_' + Date.now() + '_' + Math.floor(Math.random() * 10000);
+        const qs = new URLSearchParams({ action, callback: cbName, ...params }).toString();
+        const script = document.createElement('script');
+        script.src = `${API_URL}?${qs}`;
+
+        window[cbName] = (data) => {
+          delete window[cbName];
+          script.remove();
+          resolve(data);
+        };
+        script.onerror = () => {
+          delete window[cbName];
+          script.remove();
+          reject(new Error('JSONP 載入失敗'));
+        };
+        document.body.appendChild(script);
+      });
+    }
+
+    // 1. 動態更新左側 QR Code（改用 gasGet）
     async function fetchNewQr() {
       try {
-        const res = await fetch(`${API_URL}?action=refreshQrToken`);
-        const json = await res.json();
+        const json = await gasGet('refreshQrToken');
         if (!json.ok || !json.data || !json.data.token) return;
 
         const targetUrl = `${SIGN_PAGE_URL}?token=${encodeURIComponent(json.data.token)}`;
@@ -362,11 +383,10 @@
       }, 1000);
     }
 
-    // 2. 讀取所有議案即時開票
+    // 2. 讀取所有議案即時開票（改用 gasGet）
     async function fetchBoardData() {
       try {
-        const res = await fetch(`${API_URL}?action=getAllVoteResults`);
-        const json = await res.json();
+        const json = await gasGet('getAllVoteResults');
         if (!json.ok) return;
         proposalsCache = json.data || [];
         renderBoard(proposalsCache);
