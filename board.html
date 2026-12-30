@@ -279,10 +279,10 @@
           <div id="voteQrCode"></div>
         </div>
         <div id="qrTimerHint" style="color:#fde047; font-size:1.5rem; font-weight:800; margin-bottom:16px;">
-          ⏱️ QR Code 將於 <span id="qrCountdown" style="font-size:2.4rem; font-weight:900; color:#fff; background:rgba(202,138,4,0.45); border:2px solid #facc15; border-radius:12px; padding:2px 14px; margin:0 6px; font-variant-numeric:tabular-nums;">120</span> 秒後自動更新
+          ⏱️ QR Code 將於 <span id="qrCountdown" style="font-size:2.4rem; font-weight:900; color:#fff; background:rgba(202,138,4,0.45); border:2px solid #facc15; border-radius:12px; padding:2px 14px; margin:0 6px; font-variant-numeric:tabular-nums;">20</span> 秒後自動更新
         </div>
         <div class="pin-panel-hint">
-          掃描上方 <strong>QR Code</strong> 手寫簽到取得 3碼驗證碼，即可在右側參與表決
+          掃描上方 <strong>QR Code</strong> 後有 <strong>120 秒</strong> 完成簽名，取得 3碼驗證碼即可在右側參與表決
         </div>
       </div>
 
@@ -320,7 +320,7 @@
     // ★ 你的 GitHub Pages 簽到表網址
     const SIGN_PAGE_URL = "https://3bear-prog.github.io/chjh-meeting/index.html";
 
-    const QR_REFRESH_SECONDS = 120; // 與程式碼.gs 120秒一致
+    const QR_REFRESH_SECONDS = 20;  // QR Code 每 20 秒變動一次（掃碼後仍有 120 秒簽到時間）
     let qrExpiryTime = 0;           // 改記錄「真實的過期時間戳記」
     let isFetchingQr = false;
     let selectedPollId = '';

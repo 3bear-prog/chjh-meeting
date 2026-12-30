@@ -265,7 +265,7 @@
   <!-- QR Code 過期畫面 -->
   <div id="expiredBox" class="expired-box no-print" style="display:none;">
     <h3>⚠️ QR Code 已過期或連結無效</h3>
-    <p>會議 QR Code 每 <strong>120 秒</strong> 會自動更新一次。</p>
+    <p>會議 QR Code 每 <strong>20 秒</strong> 會自動更新一次（掃碼後有 120 秒簽到時間）。</p>
     <p>請重新掃描大螢幕上的最新 QR Code 方可進行簽到！</p>
   </div>
 
@@ -343,6 +343,8 @@
 
   const urlParams = new URLSearchParams(window.location.search);
   const CURRENT_TOKEN = urlParams.get('token') || '';
+  // ★ 掃碼後換取的 120 秒個人簽到憑證
+  let CURRENT_SESSION_TOKEN = '';
 
   if (CURRENT_TOKEN && window.history && window.history.replaceState) {
     window.history.replaceState({}, document.title, window.location.pathname);
@@ -433,7 +435,7 @@
     await checkTokenAndInit();
   };
 
-  // ★ 優化：同時驗證 Token 與預抓名單，節省一半等待時間
+  // ★ 優化：同時用 QR Token 換取 120 秒個人憑證 + 預抓名單，節省一半等待時間
   async function checkTokenAndInit() {
     const loadingBox = document.getElementById('loadingBox');
     const expiredBox = document.getElementById('expiredBox');
@@ -447,13 +449,14 @@
     }
 
     try {
-      const [tokenJson, rosterJson] = await Promise.all([
-        gasGet('validateToken', { token: CURRENT_TOKEN }),
+      const [sessionJson, rosterJson] = await Promise.all([
+        gasGet('exchangeSessionToken', { token: CURRENT_TOKEN }),
         gasGet('getRoster')
       ]);
 
       loadingBox.style.display = 'none';
-      if (tokenJson.ok && tokenJson.isValid) {
+      if (sessionJson.ok && sessionJson.sessionToken) {
+        CURRENT_SESSION_TOKEN = sessionJson.sessionToken;
         mainContent.style.display = 'block';
         statsText.style.display = 'block';
         initCanvas();
@@ -658,7 +661,7 @@
     document.getElementById('sigModal').style.display = 'none';
   }
 
-  // ★ 優化：壓縮上傳 + 防連點 + 15 秒超時控制
+  // ★ 優化：壓縮上傳 + 防連點 + 15 秒超時控制（改傳 120 秒個人憑證）
   async function saveSig() {
     if (isSubmitting) return;
     if (!hasDrawn) {
@@ -684,7 +687,7 @@
           action: 'saveSignature',
           rowNum: currentRowNum,
           dataUrl: dataUrl,
-          token: CURRENT_TOKEN,
+          token: CURRENT_SESSION_TOKEN || CURRENT_TOKEN,
           deviceToken: getDeviceToken()
         })
       });
