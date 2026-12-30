@@ -340,6 +340,25 @@
     return token;
   }
 
+  // ★ 取得手機 GPS 座標的 Promise 包裝
+  function getUserLocation() {
+    return new Promise((resolve, reject) => {
+      if (!navigator.geolocation) {
+        reject(new Error('您的手機瀏覽器不支援 GPS 定位功能。'));
+        return;
+      }
+      navigator.geolocation.getCurrentPosition(
+        pos => resolve({ lat: pos.coords.latitude, lng: pos.coords.longitude }),
+        err => {
+          if (err.code === 1) reject(new Error('您拒絕了定位權限，請允許網站存取位置後再簽名！'));
+          else if (err.code === 2) reject(new Error('無法偵測到您的位置，請確認手機已開啟 GPS 定位。'));
+          else reject(new Error('取得定位逾時，請到訊號較好的地方再試一次。'));
+        },
+        { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
+      );
+    });
+  }
+
   window.onload = async function() {
     try {
       const savedCode = localStorage.getItem('chjh_vote_code');
@@ -555,9 +574,14 @@
     const dataUrl = canvas.toDataURL('image/png');
     const saveBtn = document.getElementById('saveSigBtn');
     saveBtn.disabled = true;
-    saveBtn.innerText = '傳送中...';
+    saveBtn.innerText = '定位驗證中...';
 
     try {
+      // 1. 先取得手機 GPS 座標
+      const loc = await getUserLocation();
+
+      saveBtn.innerText = '傳送中...';
+      // 2. 連同經緯度一起送到後端驗證
       const res = await fetch(API_URL, {
         method: 'POST',
         headers: { 'Content-Type': 'text/plain;charset=utf-8' },
@@ -566,7 +590,9 @@
           rowNum: currentRowNum,
           dataUrl: dataUrl,
           token: CURRENT_TOKEN,
-          deviceToken: getDeviceToken()
+          deviceToken: getDeviceToken(),
+          lat: loc.lat,
+          lng: loc.lng
         })
       });
       const json = await res.json();
@@ -588,7 +614,7 @@
         alert(json.message || '簽名失敗，請稍後再試。');
       }
     } catch (err) {
-      alert('送出失敗，請檢查網路連線：' + err.message);
+      alert(err.message || '送出失敗，請檢查網路與定位權限。');
     } finally {
       saveBtn.disabled = false;
       saveBtn.innerText = '確認送出';
