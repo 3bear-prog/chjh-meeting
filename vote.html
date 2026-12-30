@@ -34,19 +34,15 @@
     <h2>會議提案投票</h2>
 
     <label for="proposalSelect">1. 請選擇要投票的議案：</label>
-    <select id="proposalSelect">
+    <select id="proposalSelect" onchange="renderVoteOptions()">
       <option value="">議案載入中...</option>
     </select>
 
     <label for="voteCode" id="voteCodeLabel">2. 請輸入您的個人投票驗證碼（3位數字）：</label>
     <input type="text" id="voteCode" maxlength="3" inputmode="numeric" pattern="[0-9]*" placeholder="例如：582">
 
-    <label>3. 請選擇您的意見：</label>
-    <div class="options">
-      <label class="opt-label"><input type="radio" name="choice" value="同意"> 1. 同意</label>
-      <label class="opt-label"><input type="radio" name="choice" value="不同意"> 2. 不同意</label>
-      <label class="opt-label"><input type="radio" name="choice" value="無意見"> 3. 無意見</label>
-    </div>
+    <label id="choiceLabel">3. 請選擇您的意見：</label>
+    <div class="options" id="optionsContainer"></div>
 
     <button id="submitBtn" onclick="sendVote()">送出投票</button>
     <div id="msg"></div>
@@ -64,6 +60,45 @@
     // 從網址參數讀取 code（例如 vote.html?code=582）
     const urlParams = new URLSearchParams(window.location.search);
     const PRESET_CODE = urlParams.get('code') || '';
+
+    // 暫存後端回傳的所有議案資料
+    let ALL_PROPOSALS = [];
+
+    const OPTIONS_DEFAULT = ['同意', '不同意', '無意見'];
+    const OPTIONS_PLAN = ['方案一', '方案二', '方案三'];
+
+    // ★ 依後端回傳的 p.mode（或 p.type）決定該議案要用哪種投票方式
+    function getProposalOptions(p) {
+      if (!p) return OPTIONS_DEFAULT;
+      // 後端設定 mode / type 為 'plan' 或 '方案' 時，切換為方案一/二/三
+      if (p.mode === 'plan' || p.type === 'plan' || p.mode === '方案' || p.type === '方案') {
+        return OPTIONS_PLAN;
+      }
+      return OPTIONS_DEFAULT;
+    }
+
+    // 動態渲染目前選中議案的投票選項
+    function renderVoteOptions() {
+      const pid = document.getElementById('proposalSelect').value;
+      const container = document.getElementById('optionsContainer');
+      const choiceLabel = document.getElementById('choiceLabel');
+      const currentProp = ALL_PROPOSALS.find(p => p.id === pid);
+
+      // 保留使用者已勾選的選項，避免每 5 秒刷新時被清空
+      const prevChecked = document.querySelector('input[name="choice"]:checked')?.value || '';
+
+      const opts = getProposalOptions(currentProp);
+      choiceLabel.innerText = (opts === OPTIONS_PLAN)
+        ? '3. 請選擇您支持的方案：'
+        : '3. 請選擇您的意見：';
+
+      container.innerHTML = opts.map((opt, idx) => `
+        <label class="opt-label">
+          <input type="radio" name="choice" value="${opt}" ${prevChecked === opt ? 'checked' : ''}>
+          ${idx + 1}. ${opt}
+        </label>
+      `).join('');
+    }
 
     // ★ 無視 CORS 限制的 JSONP 讀取工具
     function gasGet(action, params = {}) {
@@ -102,6 +137,8 @@
         if (!json.ok) return;
 
         const list = json.data || [];
+        ALL_PROPOSALS = list;
+
         const select = document.getElementById('proposalSelect');
         const prevVal = select.value;
         select.innerHTML = '';
@@ -120,6 +157,7 @@
             select.value = prevVal;
           }
         }
+        renderVoteOptions();
         renderResults(list);
       } catch (err) {
         console.error('載入議案與結果失敗:', err);
@@ -132,20 +170,21 @@
         container.innerHTML = '<div style="text-align:center;color:#888;">尚無議案資料</div>';
         return;
       }
-      container.innerHTML = list.map(p => `
-        <div class="res-card">
-          <div class="res-title">
-            <span>${p.title}</span>
-            ${p.status === '關閉' ? '<span class="badge-closed">已關閉</span>' : ''}
+      container.innerHTML = list.map(p => {
+        const opts = getProposalOptions(p);
+        return `
+          <div class="res-card">
+            <div class="res-title">
+              <span>${p.title}</span>
+              ${p.status === '關閉' ? '<span class="badge-closed">已關閉</span>' : ''}
+            </div>
+            <div class="res-grid">
+              ${opts.map(opt => `<div class="res-item">${opt}<strong>${p[opt] ?? 0}</strong></div>`).join('')}
+              <div class="res-item">總票數<strong>${p.total ?? 0}</strong></div>
+            </div>
           </div>
-          <div class="res-grid">
-            <div class="res-item">同意<strong>${p['同意']}</strong></div>
-            <div class="res-item">不同意<strong>${p['不同意']}</strong></div>
-            <div class="res-item">無意見<strong>${p['無意見']}</strong></div>
-            <div class="res-item">總票數<strong>${p.total}</strong></div>
-          </div>
-        </div>
-      `).join('');
+        `;
+      }).join('');
     }
 
     async function sendVote() {

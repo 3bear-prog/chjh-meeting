@@ -11,7 +11,8 @@
     .card { background: #fff; padding: 20px; border-radius: 12px; border: 1px solid #e2e8f0; }
     h2 { margin: 0 0 12px; color: #1a5276; font-size: 20px; border-bottom: 2px solid #eaf2f8; padding-bottom: 8px; }
     .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
-    input[type="text"] { flex: 1; min-width: 200px; padding: 10px 12px; border: 1.5px solid #cbd5e1; border-radius: 8px; font-size: 15px; }
+    input[type="text"], select { padding: 10px 12px; border: 1.5px solid #cbd5e1; border-radius: 8px; font-size: 15px; background: #fff; }
+    input[type="text"] { flex: 1; min-width: 200px; }
     .btn { padding: 10px 16px; border: none; border-radius: 8px; font-size: 14px; font-weight: bold; cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; justify-content: center; }
     .btn:disabled { opacity: 0.6; cursor: not-allowed; }
     .btn-primary { background: #2980b9; color: #fff; }
@@ -19,13 +20,17 @@
     .btn-danger { background: #e74c3c; color: #fff; }
     .btn-warning { background: #e67e22; color: #fff; }
     .btn-dark { background: #34495e; color: #fff; }
-    .prop-item { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 12px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; margin-top: 8px; }
-    .prop-info { flex: 1; }
-    .prop-id { font-size: 12px; color: #64748b; font-weight: bold; }
-    .prop-title { font-size: 16px; font-weight: bold; margin-top: 2px; }
-    .badge { padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: bold; }
+    .btn-info { background: #8e44ad; color: #fff; }
+    .prop-item { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 12px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; margin-top: 8px; flex-wrap: wrap; }
+    .prop-info { flex: 1; min-width: 200px; }
+    .prop-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+    .prop-id { font-size: 12px; color: #64748b; font-weight: bold; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .prop-title { font-size: 16px; font-weight: bold; margin-top: 4px; }
+    .badge { padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: bold; }
     .badge-open { background: #d5f5e3; color: #1e8449; }
     .badge-closed { background: #fadbd8; color: #c0392b; }
+    .badge-default { background: #e2e8f0; color: #334155; }
+    .badge-plan { background: #ebdef0; color: #6c3483; }
     #msg { text-align: center; font-weight: bold; min-height: 22px; color: #27ae60; }
     .quick-links { display: flex; gap: 10px; flex-wrap: wrap; }
 
@@ -69,6 +74,10 @@
       <h2>🗳️ 議案即時管理</h2>
       <div class="row" style="margin-bottom:12px;">
         <input type="text" id="newPropTitle" placeholder="輸入新議案內容（例：議案四：校慶補假討論）" onkeydown="if(event.key==='Enter') addProposal()">
+        <select id="newPropMode" title="選擇投票模式">
+          <option value="default">同意 / 不同意 / 無意見</option>
+          <option value="plan">方案一 / 方案二 / 方案三</option>
+        </select>
         <button class="btn btn-success" id="addPropBtn" onclick="addProposal()">＋ 新增議案</button>
       </div>
       <div id="propList">議案載入中...</div>
@@ -215,15 +224,26 @@
       }
       container.innerHTML = list.map(p => {
         const isOpen = p.status !== '關閉';
+        const isPlan = p.mode === 'plan';
+        const nextMode = isPlan ? 'default' : 'plan';
         return `
           <div class="prop-item" id="prop-${p.id}">
             <div class="prop-info">
-              <div class="prop-id">${p.id} <span class="badge ${isOpen ? 'badge-open' : 'badge-closed'}">${isOpen ? '開放中' : '已關閉'}</span></div>
+              <div class="prop-id">
+                <span>${p.id}</span>
+                <span class="badge ${isOpen ? 'badge-open' : 'badge-closed'}">${isOpen ? '開放中' : '已關閉'}</span>
+                <span class="badge ${isPlan ? 'badge-plan' : 'badge-default'}">${isPlan ? '方案一 / 二 / 三' : '同意 / 不同意 / 無意見'}</span>
+              </div>
               <div class="prop-title">${p.title}</div>
             </div>
-            <button class="btn ${isOpen ? 'btn-danger' : 'btn-success'}" onclick="toggleStatus('${p.id}', '${isOpen ? '關閉' : '開放'}', this)">
-              ${isOpen ? '關閉投票' : '重新開放'}
-            </button>
+            <div class="prop-actions">
+              <button class="btn btn-info" onclick="toggleMode('${p.id}', '${nextMode}')">
+                ${isPlan ? '改為同意/反對' : '改為方案一二三'}
+              </button>
+              <button class="btn ${isOpen ? 'btn-danger' : 'btn-success'}" onclick="toggleStatus('${p.id}', '${isOpen ? '關閉' : '開放'}', this)">
+                ${isOpen ? '關閉投票' : '重新開放'}
+              </button>
+            </div>
           </div>
         `;
       }).join('');
@@ -231,14 +251,16 @@
 
     async function addProposal() {
       const input = document.getElementById('newPropTitle');
+      const modeSelect = document.getElementById('newPropMode');
       const btn = document.getElementById('addPropBtn');
       const title = input.value.trim();
+      const mode = modeSelect.value;
       if (!title) { alert('請先輸入議案內容！'); return; }
 
       btn.disabled = true;
       btn.textContent = '新增中...';
       try {
-        const json = await gasPost({ action: 'adminAddProposal', title });
+        const json = await gasPost({ action: 'adminAddProposal', title, mode });
         input.value = '';
         showMsg(json.message || '新增完成', !json.success);
         // 若成功直接重抓最新議案編號
@@ -274,6 +296,31 @@
           renderProposals(proposalsCache);
         }
         showMsg('更新失敗：' + err.message, true);
+      }
+    }
+
+    // ★ 新增：切換議案的投票模式（樂觀更新）
+    async function toggleMode(pid, nextMode) {
+      const idx = proposalsCache.findIndex(p => String(p.id) === String(pid));
+      const oldMode = idx !== -1 ? proposalsCache[idx].mode : 'default';
+      if (idx !== -1) {
+        proposalsCache[idx].mode = nextMode;
+        renderProposals(proposalsCache);
+      }
+
+      try {
+        const json = await gasPost({ action: 'adminToggleProposalMode', proposalId: pid, nextMode });
+        showMsg(json.message || '投票模式已更新', !json.success);
+        if (!json.success && idx !== -1) {
+          proposalsCache[idx].mode = oldMode;
+          renderProposals(proposalsCache);
+        }
+      } catch (err) {
+        if (idx !== -1) {
+          proposalsCache[idx].mode = oldMode;
+          renderProposals(proposalsCache);
+        }
+        showMsg('切換模式失敗：' + err.message, true);
       }
     }
 
