@@ -77,7 +77,6 @@
       
       tbody {
         display: grid;
-        /* minmax(0, 1fr) 強制 3 欄平分螢幕寬度，絕不超出 */
         grid-template-columns: repeat(3, minmax(0, 1fr));
         gap: 4px;
         width: 100%;
@@ -92,7 +91,6 @@
         min-width: 0;
         width: 100%;
         overflow: hidden;
-        /* 卡片內部改為 2x2 緊湊排列，省下垂直高度 */
         display: grid;
         grid-template-columns: 1fr auto;
         grid-template-areas:
@@ -106,7 +104,7 @@
       td { border: none; padding: 0; display: block; min-width: 0; }
       
       .td-id { display: none; }
-      .td-title { display: none; } /* 手機卡片精簡隱藏職稱，保留處室+姓名 */
+      .td-title { display: none; }
       .td-name {
         grid-area: name;
         font-size: 13px;
@@ -152,7 +150,7 @@
         border: 1px solid #bae6fd;
       }
       .sig-img { max-height: 22px; max-width: 100%; width: auto; }
-      .td-time { display: none; } /* 節省高度，已簽到者直接顯示簽名筆跡 */
+      .td-time { display: none; }
       tr.is-signed { background: #f0fdf4; border-color: #86efac; }
     }
 
@@ -260,6 +258,11 @@
   // 從網址參數讀取 token（例如 ?token=ABC123）
   const urlParams = new URLSearchParams(window.location.search);
   const CURRENT_TOKEN = urlParams.get('token') || '';
+
+  // ★ 讀取完 token 後，立刻從瀏覽器網址列隱藏 ?token=... 防止被複製外流
+  if (CURRENT_TOKEN && window.history && window.history.replaceState) {
+    window.history.replaceState({}, document.title, window.location.pathname);
+  }
 
   let allData = [];
   let selectedDept = 'ALL';
