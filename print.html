@@ -225,7 +225,11 @@
         `列印時間：${now.getFullYear()}/${now.getMonth() + 1}/${now.getDate()}`;
 
       try {
-        const json = await gasGet('getPrintData');
+        // ★ 新增：讀取網址上的 ?sheet= 參數（若有指定舊場次就帶給後端）
+        const urlParams = new URLSearchParams(window.location.search);
+        const sheetName = urlParams.get('sheet') || '';
+        const json = await gasGet('getPrintData', sheetName ? { sheet: sheetName } : {});
+
         if (!json.ok) throw new Error(json.message || '讀取失敗');
 
         const data = json.data || {};

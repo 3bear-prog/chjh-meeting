@@ -104,13 +104,19 @@
       <div id="propList">議案載入中...</div>
     </div>
 
-    <!-- 4. 快速開啟其他頁面 -->
+    <!-- 4. 快速開啟頁面與列印簽到表 -->
     <div class="card">
       <h2>🔗 快速開啟頁面</h2>
-      <div class="quick-links">
+      <div class="quick-links" style="margin-bottom: 12px;">
         <a href="board.html" target="_blank" class="btn btn-dark">開啟大螢幕看板 (board)</a>
         <a href="vote.html" target="_blank" class="btn btn-primary">開啟投票頁面 (vote)</a>
-        <a href="print.html" target="_blank" class="btn btn-warning">🖨️ 列印簽到表 (print)</a>
+      </div>
+      <!-- 新增：選擇場次列印簽到表 -->
+      <div class="row" style="padding-top: 12px; border-top: 1px solid #e2e8f0;">
+        <select id="printSheetSelect" style="flex: 1; min-width: 220px;" title="選擇要列印的簽到表場次">
+          <option value="">目前場次（即時簽到表）</option>
+        </select>
+        <button type="button" class="btn btn-warning" onclick="openPrintPage()">🖨️ 列印簽到表 (print)</button>
       </div>
     </div>
   </div>
@@ -121,6 +127,15 @@
     let proposalsCache = [];
     let msgTimer = null;
     const searchCache = new Map();
+
+    // ================= 開啟指定場次的列印頁 =================
+    function openPrintPage() {
+      const sheetName = document.getElementById('printSheetSelect').value;
+      const url = sheetName
+        ? `print.html?sheet=${encodeURIComponent(sheetName)}`
+        : 'print.html';
+      window.open(url, '_blank');
+    }
 
     // ================= 自訂選項列管理 =================
     function onNewPropModeChange() {
@@ -253,7 +268,6 @@
         return;
       }
 
-      // 若 20 秒內查過相同關鍵字，直接顯示快取
       const cached = searchCache.get(keyword);
       if (cached && (Date.now() - cached.time < 20000)) {
         renderSearchResults(cached.data, box);
@@ -283,6 +297,13 @@
         document.getElementById('currentMeetingLabel').textContent = data.currentMeeting || '未設定';
         proposalsCache = data.proposals || [];
         renderProposals(proposalsCache);
+
+        // 填入「舊場次封存名單」下拉選單
+        const select = document.getElementById('printSheetSelect');
+        const archived = Array.isArray(data.archivedSheets) ? data.archivedSheets : [];
+        const currentLabel = data.currentMeeting ? `目前場次：${data.currentMeeting}` : '目前場次（即時簽到表）';
+        select.innerHTML = `<option value="">${escapeAttr(currentLabel)}</option>` +
+          archived.map(name => `<option value="${escapeAttr(name)}">舊場次：${escapeAttr(name)}</option>`).join('');
       } catch (err) {
         console.error('載入管理資料失敗:', err);
         document.getElementById('currentMeetingLabel').textContent = '載入失敗';
@@ -364,7 +385,6 @@
           addCustomOptionRow('', '');
         }
         showMsg(json.message || '新增完成', !json.success);
-        // 若成功直接重抓最新議案編號
         if (json.success) loadAdminData();
       } catch (err) {
         showMsg('新增失敗：' + err.message, true);
@@ -375,7 +395,6 @@
     }
 
     async function toggleStatus(pid, nextStatus, btnEl) {
-      // ★ 樂觀更新：先在本地畫面瞬間切換狀態，不等第二次 GET 重抓
       const idx = proposalsCache.findIndex(p => String(p.id) === String(pid));
       const oldStatus = idx !== -1 ? proposalsCache[idx].status : null;
       if (idx !== -1) {
@@ -391,7 +410,6 @@
           renderProposals(proposalsCache);
         }
       } catch (err) {
-        // 失敗則還原畫面
         if (idx !== -1 && oldStatus !== null) {
           proposalsCache[idx].status = oldStatus;
           renderProposals(proposalsCache);
@@ -400,7 +418,6 @@
       }
     }
 
-    // ★ 切換議案的投票模式（樂觀更新）
     async function toggleMode(pid, nextMode) {
       const idx = proposalsCache.findIndex(p => String(p.id) === String(pid));
       const oldMode = idx !== -1 ? proposalsCache[idx].mode : 'default';
